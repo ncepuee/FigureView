@@ -1,6 +1,6 @@
 {
   "name": "fig-view",
-  "version": "1.5.0",
+  "version": "1.0.0",
   "description": "Preview Visio, PowerPoint and draw.io files in Obsidian. Edit the original diagrams and slides with Microsoft Office on Windows.",
   "repository": { "type": "git", "url": "https://github.com/ncepuee/FigureView.git" },
   "main": "main.js",
