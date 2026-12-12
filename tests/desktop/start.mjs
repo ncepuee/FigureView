@@ -77,7 +77,7 @@ try {
     if (existsSync(report)) {
       const result = JSON.parse(readFileSync(report,'utf8'));
       console.log(JSON.stringify(result,null,2));
-      if (!result.complete || result.platform !== process.platform || (process.platform === 'darwin' && result.version !== '1.15.1')) {
+      if (!result.complete || result.platform !== process.platform || (process.env.GITHUB_ACTIONS && result.version !== '1.15.1')) {
         throw Error('Obsidian did not complete the integration test.');
       }
       break;

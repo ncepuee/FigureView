@@ -51,7 +51,8 @@ module.exports = class DesktopCheck extends Plugin {
       await until('the embedded preview for ' + name, () => has(find(name), label));
       const edit = find(name).querySelector('.fv-edit');
       assert.equal(edit.disabled,false);
-      if (Platform.isMacOS) assert.equal(edit.title,'Open in default app');
+      if (!Platform.isWin || name === 'Flow.drawio') assert.equal(edit.title,'Open in default app');
+      else assert.ok(edit.title.includes(name === slide ? 'PowerPoint' : 'Visio'));
       checks.push('Decoded embedded preview and edit control for ' + name);
     }
     for (const [name,label] of [[slide,'Slide 2'],[drawing,'Page 2']]) {

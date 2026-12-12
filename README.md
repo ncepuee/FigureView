@@ -37,6 +37,8 @@ The plugin appears as **Figure View** in Obsidian. Its ID and Markdown block nam
 2. Extract the `fig-view` folder into your vault’s `.obsidian/plugins/` directory. Check that `.obsidian/plugins/fig-view/main.js` sits beside `manifest.json` and `styles.css`.
 3. Reload Obsidian and enable **Figure View** under **Settings → Community plugins**. Only enable plugins and open documents you trust.
 
+Windows, macOS (Apple Silicon and Intel) and Linux use the same ZIP. [CI](https://github.com/ncepuee/FigureView/actions/workflows/ci.yml) opens it in Obsidian on all four runners and compares the resulting release checksums.
+
 For a manual update, disable the plugin and replace the three files above. Keep `data.json` if you want to retain your preferences.
 
 ## Usage

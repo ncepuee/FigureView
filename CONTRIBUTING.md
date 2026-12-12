@@ -15,8 +15,8 @@ For development, `npm run dev` rebuilds `main.js` when the source changes. Copy 
 
 Tests generate synthetic documents in memory. Add a regression case for parser, rendering and note-writing changes. Document new settings, file access and platform limitations in both READMEs. Update the [guide](doc/README.md) and [changelog](CHANGELOG.md) in the same branch.
 
-Wait for Windows, Linux, Apple Silicon and Intel Mac CI before merging. On macOS, [the desktop check](tests/desktop/macos.sh) verifies the official Obsidian disk image and loads the generated ZIP into a new temporary vault. It checks the local renderer, controls, page changes, pinning, refresh, path tracking and file tabs using synthetic inputs. It does not require or launch Microsoft Office.
+Wait for Windows, Linux, Apple Silicon and Intel Mac CI before merging. The [desktop tests](tests/desktop/) verify the official Obsidian download for each platform and load the generated ZIP into a new temporary vault. Each job checks the local renderer, controls, page changes, pinning, refresh, path tracking and file tabs using synthetic inputs. These checks do not require or launch Microsoft Office. A final job compares the release checksums from all four runners. Only a matching tag build produces the shared release artifact.
 
 For an optional local run, use `node tests/desktop/start.mjs "<path-to-Obsidian-executable>"`. This creates an isolated temporary app profile, configures two test plugins there and closes that instance after writing the test report.
 
- Describe any AI-assisted changes and how they were checked. Send sensitive reports through the [security process](SECURITY.md).
+Describe any AI-assisted changes and how they were checked. Send sensitive reports through the [security process](SECURITY.md).

@@ -37,6 +37,8 @@
 2. 把解压后的 `fig-view` 放进库的 `.obsidian/plugins/`，确认 `.obsidian/plugins/fig-view/main.js` 与 `manifest.json` 和 `styles.css` 同级。
 3. 重载 Obsidian，在「设置 → 第三方插件」启用 **Figure View**。仅启用你信任的插件，并打开来源可靠的文档。
 
+Windows、macOS（Apple 芯片和 Intel）和 Linux 共用一个 ZIP。[持续集成](https://github.com/ncepuee/FigureView/actions/workflows/ci.yml) 在四台运行器上分别启动 Obsidian 测试该安装包，并核对所有发布文件的校验值。
+
 手动更新时先停用插件，替换上述三个文件。保留原有的 `data.json` 即可继续使用自己的偏好设置。
 
 ## 插入和编辑
