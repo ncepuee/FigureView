@@ -4,8 +4,8 @@
 
 - [ ] Match `manifest.json`, `versions.json`, `package.json`, the npm lockfile, both READMEs and the changelog. Use a numeric `x.y.z` Git tag that exactly matches the manifest.
 - [ ] Run [the local build and tests](CONTRIBUTING.md) on Node.js 24. Review the lockfile, output and staged file list. Exclude personal paths, vaults, test documents and credentials.
-- [ ] On Windows, open synthetic two-page VSDX and PPTX files in a disposable Obsidian vault. Test named and numbered pages in notes and file tabs, pinning, renaming, the Office pencil, saving and refreshing both views.
-- [ ] Check fresh installs and upgrades from 1.0.0 with automatic Office previews off. Cancel both prompts, test a one-time edit, enable previews and revoke access. Check local rendering, a draw.io file and invalid input. Review the English and Chinese interfaces.
+- [ ] On Windows, open synthetic two-page VSDX and PPTX files in a disposable Obsidian vault. Test named and numbered pages in notes and file tabs, pinning, renaming, the default-app pencil, saving and refreshing both views.
+- [ ] Run the standalone Windows exporter on a trusted test selection. Verify that all four displayed PNGs match the exported bytes before and after Office saves. Check selected snippets, targeted paths, unviewed notes, stale images and built-in fallback. Preview the candidate branch on the existing community dashboard.
 - [ ] Confirm Windows, Ubuntu and both macOS CI jobs are green on the reviewed commit. Confirm that all four builds have matching checksums and the tag resolves to the same commit. Use one build for all systems.
 
 ## Publish

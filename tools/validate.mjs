@@ -27,6 +27,12 @@ assert.match(text('LICENSE'), /MIT License/);
 const bundle = text('main.js');
 assert.ok(bundle.includes('class') && bundle.includes('fig-view') && !bundle.includes('sourceMappingURL='));
 assert.ok(!bundle.includes('node_modules/'), 'Runtime dependencies must be reviewed before shipping.');
+// Keep the separately distributed Windows exporter out of the plugin bundle.
+for (const api of [/(?:require|import)\(["'](?:node:)?(?:fs(?:\/promises)?|child_process)["']\)/,
+  /\.(?:getFiles|getMarkdownFiles|getAllLoadedFiles)\s*\(/, /\.clipboard\b/i,
+  /powershell\.exe|ComObject|FigureView-Export\.ps1/i]) {
+  assert.doesNotMatch(bundle, api, 'Plugin must stay independent of the exporter and avoid broad access.');
+}
 const release = 'dist/release';
 const archive = `${id}-${version}.zip`;
 const files = ['main.js', 'manifest.json', 'styles.css'];

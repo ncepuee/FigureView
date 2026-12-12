@@ -7,7 +7,7 @@ const options = {
   platform: 'node',
   format: 'cjs',
   external: ['obsidian', 'electron'],
-  loader: { '.ps1': 'text', '.svg': 'text' },
+  loader: { '.svg': 'text' },
   bundle: true,
   legalComments: 'inline',
   logLevel: 'info',

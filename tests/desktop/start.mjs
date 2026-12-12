@@ -32,7 +32,7 @@ save(join(probe,'manifest.json'), {
 copyFileSync('tests/desktop/probe.cjs',join(probe,'main.js'));
 save(join(settings,'community-plugins.json'), ['fig-view','figureview-test']);
 save(join(settings,'app.json'), { defaultViewMode:'preview', showUnsupportedFiles:true });
-save(join(plugins,'fig-view','data.json'), { locale:'en', office:true });
+save(join(plugins,'fig-view','data.json'), { locale:'en', office:true, allowOfficePreviews:true });
 save(join(profile,'obsidian.json'), {updateDisabled:true, vaults:{[id]:{path:vault,ts:Date.now(),open:true}}});
 
 // Test profile preferences are isolated to the random ID above.

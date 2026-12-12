@@ -5,17 +5,15 @@ export class ReferenceIndex<Note> {
   private byNote = new Map<Note, Set<string>>();
   private byPath = new Map<string, Set<Note>>();
   private dirty = new Set<Note>();
-  private initialized = false;
+  private seen = new Set<Note>();
 
-  /** Only the first tracked move needs to discover existing notes. */
-  start(candidates: () => Iterable<Note>) {
-    if (this.initialized) return;
-    for (const note of candidates()) this.dirty.add(note);
-    this.initialized = true;
+  observe(note: Note) {
+    this.seen.add(note);
+    this.dirty.add(note);
   }
 
   invalidate(note: Note) {
-    this.dirty.add(note);
+    if (this.seen.has(note)) this.dirty.add(note);
   }
 
   pending(): Note[] { return Array.from(this.dirty); }
@@ -23,6 +21,7 @@ export class ReferenceIndex<Note> {
   targets(path: string): Note[] { return Array.from(this.byPath.get(path) ?? []); }
 
   forget(note: Note) {
+    this.seen.delete(note);
     this.dirty.delete(note);
     for (const key of this.byNote.get(note) ?? []) {
       const values = this.byPath.get(key);
@@ -34,6 +33,7 @@ export class ReferenceIndex<Note> {
 
   update(note: Note, text: string) {
     this.forget(note);
+    this.seen.add(note);
     const keys = new Set<string>();
     for (const path of referencedFiles(text)) {
       keys.add(path);

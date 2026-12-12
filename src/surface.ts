@@ -1,5 +1,6 @@
-import { MarkdownRenderChild, Notice, Platform, TFile, setIcon } from 'obsidian';
+import { MarkdownRenderChild, Notice, TFile, setIcon } from 'obsidian';
 import { fileLimit, inspectFile, type OpenFigure } from './container';
+import { previewPath } from './session';
 import { labels } from './options';
 import { formatOf, limit, selectPage, snippet, withinVault, type Figure } from './notation';
 import type FigureView from './desktop';
@@ -12,7 +13,7 @@ export class Surface extends MarkdownRenderChild {
   private readonly ui;
   private readonly root: HTMLElement;
   private readonly status: HTMLElement;
-  private readonly officeButton?: HTMLButtonElement;
+  private expectedImage?: string;
   private readonly center: HTMLElement;
   private readonly image: HTMLImageElement;
   private readonly curtain: HTMLElement;
@@ -41,11 +42,10 @@ export class Surface extends MarkdownRenderChild {
     if (this.save) this.button(head, 'folder-open', this.ui.swap, () => this.pick());
     this.title = head.createSpan({ cls: 'fv-title', text: state.file.split('/').pop() });
     this.button(head, 'refresh-cw', this.ui.refresh, () => { void this.read(); });
-    this.button(head, 'copy', this.ui.copy, () => {
+    this.button(head, 'file-code', this.ui.copy, () => {
       const view = this.current();
       if (!formatOf(view.file) || !withinVault(view.file)) { new Notice(this.ui.missing); return; }
-      void this.root.win.navigator.clipboard.writeText(snippet(view)).then(
-        () => new Notice(this.ui.copied), () => new Notice(this.ui.failed));
+      this.plugin.showBlock(snippet(view));
     });
     if (this.save) this.button(head, 'pin', this.ui.pin, () => this.persist(this.current()));
     if (size !== 'modal') this.button(head, 'maximize-2', this.ui.expand, () => {
@@ -68,11 +68,6 @@ export class Surface extends MarkdownRenderChild {
     this.registerDomEvent(this.pages, 'change', () => this.turn(this.pages.selectedIndex));
     this.next = this.button(foot, 'chevron-right', this.ui.next, () => this.turn(this.view.index + 1));
     this.status = foot.createSpan({ cls: 'fv-status' });
-    if (Platform.isWin && this.view.mode !== 'builtin') {
-      this.officeButton = this.button(foot, 'monitor-check', this.ui.consent, () => this.plugin.askForOffice());
-      this.officeButton.addClass('fv-office');
-      this.officeButton.hide();
-    }
     this.button(foot, 'minus', this.ui.minus, () => this.zoom(0.8));
     this.scale = this.button(foot, '', this.ui.fit, () => this.reset());
     this.scale.classList.add('fv-percent');
@@ -184,6 +179,12 @@ export class Surface extends MarkdownRenderChild {
     void this.read();
   }
 
+  get sourcePath() { return this.note; }
+
+  pageChanged(path: string) {
+    if (this.loaded && this.expectedImage === path) this.turn(this.view.index);
+  }
+
   invalidate(file?: TFile, priorPath?: string) {
     if (file && this.file !== file && file.path !== this.view.file && priorPath !== this.view.file &&
       (this.file || !file.path.endsWith('/' + this.view.file))) return;
@@ -222,7 +223,7 @@ export class Surface extends MarkdownRenderChild {
     this.pages.empty();
     this.status.empty();
     this.editButton.disabled = !file || !format;
-    this.officeButton?.toggle(Boolean(file && format && format !== 'drawio' && !this.plugin.settings.allowOfficePreviews));
+    this.expectedImage = undefined;
     this.previous.disabled = this.next.disabled = true;
     if (!file || !format) {
       this.clearUrl();
@@ -231,13 +232,11 @@ export class Surface extends MarkdownRenderChild {
     }
     this.title.textContent = file.name;
     this.title.title = file.path;
-    const edit = this.plugin.editLabel(file);
+    const edit = this.ui.external;
     this.editButton.title = edit;
     this.editButton.setAttribute('aria-label', edit);
     if (file.stat.size > fileLimit) { this.clearUrl(); this.message(this.ui.sizeLimit); return; }
     try {
-      await this.plugin.safeFile(file);
-      if (ticket !== this.generation) return;
       const buffer = await this.app.vault.readBinary(file);
       if (ticket !== this.generation) return;
       const doc = this.loaded = inspectFile(format, Buffer.from(buffer));
@@ -261,8 +260,9 @@ export class Surface extends MarkdownRenderChild {
     this.next.disabled = number === file.pages.length - 1;
     this.message(this.ui.drawing);
     this.status.empty();
-    const viaOffice = this.plugin.settings.allowOfficePreviews && Platform.isWin && this.view.mode !== 'builtin';
-    void this.plugin.renders.draw(file, number, viaOffice).then(result => {
+    const viaOffice = this.plugin.settings.usePageImages && file.format !== 'drawio' && this.view.mode !== 'builtin';
+    this.expectedImage = viaOffice ? previewPath(file, number) : undefined;
+    void this.plugin.renders.draw(file, number, viaOffice, this.view.mode === 'native').then(result => {
       if (ticket !== this.generation) return;
       const type = result.kind === 'native' ? 'image/png' : 'image/svg+xml';
       this.clearUrl();

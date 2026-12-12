@@ -1,41 +1,34 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { resolve, join } from 'node:path';
-import { realpath } from 'node:fs/promises';
-import { resolveOriginal } from '../src/fileSafety';
+import { editorPath } from '../src/fileSafety';
 import { preferences } from '../src/preferences';
 
-vi.mock('node:fs/promises', () => {
-  const fs = { realpath: vi.fn() };
-  return { ...fs, default: fs };
-});
-
-describe('Explicit Office consent', () => {
-  it.each([undefined, null, {}, {office:true}, {nativeOffice:true}, {allowOfficePreviews:'true'},
-    {allowOfficePreviews:1}, {allowOfficePreviews:false, office:true}])('keeps Office off for old or malformed data %#', value => {
-    expect(preferences(value).allowOfficePreviews).toBe(false);
+describe('Local vault page settings', () => {
+  it.each([undefined, null, {}, {office:true}, {nativeOffice:true}, {allowOfficePreviews:true},
+    {allowOfficePreviews:1}, {allowOfficePreviews:false, office:true}])('drops legacy automation settings %#', value => {
+    const next = preferences(value);
+    expect(next.usePageImages).toBe(true);
+    expect(Object.keys(next).sort()).toEqual(['diagrams','flowcharts','follow','locale','slides','usePageImages']);
   });
-  it('retains intentional consent and unrelated preferences', () => {
-    const p = preferences({allowOfficePreviews:true, follow:false, diagrams:false, locale:'zh'});
-    expect(p).toMatchObject({allowOfficePreviews:true, follow:false, diagrams:false, locale:'zh'});
+  it('retains an explicit preference for built-in rendering and the note settings', () => {
+    const p = preferences({usePageImages:false, follow:false, diagrams:false, locale:'zh'});
+    expect(p).toMatchObject({usePageImages:false, follow:false, diagrams:false, locale:'zh'});
     expect(preferences(p)).toEqual(p);
   });
 });
 
-describe('Preview and editor file boundary', () => {
+describe('Editor target from a vault file', () => {
   const root = resolve('vault');
   const candidate = join(root,'Demo.pptx');
-  it('accepts a path with a stable extension inside the real vault', async () => {
-    vi.mocked(realpath).mockResolvedValueOnce(root).mockResolvedValueOnce(join(root,'talks','demo.PPTX'));
-    await expect(resolveOriginal(root,candidate,'Demo.pptx')).resolves.toBe(join(root,'talks','demo.PPTX'));
+  it('accepts the corresponding vault file', () => {
+    expect(editorPath(root,candidate,'Demo.pptx')).toBe(candidate);
+    const local = join(root,'图纸','图 & 表.VSDX');
+    expect(editorPath(root,local,'图纸/图 & 表.VSDX')).toBe(local);
   });
-  it.each([resolve('vault-backup','test.pptx'), join(root,'test.exe'), join(root,'test.vsdx'),root])
-    ('rejects a link to the wrong target %#', async target => {
-      vi.mocked(realpath).mockResolvedValueOnce(root).mockResolvedValueOnce(target);
-      await expect(resolveOriginal(root,candidate,'Demo.pptx')).rejects.toThrow();
-    });
-  it('checks traversal before asking the filesystem to resolve a path', async () => {
-    vi.mocked(realpath).mockClear();
-    await expect(resolveOriginal(root,candidate,'../Demo.pptx')).rejects.toThrow();
-    expect(realpath).not.toHaveBeenCalled();
+  it.each([resolve('vault-backup','test.pptx'), join(root,'test.exe'), join(root,'test.vsdx'),root,
+    join(root,'other.pptx'), 'relative.pptx'])('rejects a mismatched target %#', target => {
+    expect(() => editorPath(root,target,'Demo.pptx')).toThrow();
   });
+  it.each(['../Demo.pptx','Temp/../Demo.pptx','~$Demo.pptx','/Demo.pptx','a./Demo.pptx','bad:stream.pptx','temp.exe'])
+    ('rejects ambiguous or unsupported paths %#', value => expect(() => editorPath(root,join(root,value),value)).toThrow());
 });

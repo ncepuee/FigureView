@@ -1,9 +1,9 @@
 {
   "id": "fig-view",
   "name": "Figure View",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "minAppVersion": "1.8.7",
-  "description": "Embed Visio diagrams, PowerPoint slides and draw.io files in notes. Preview pages locally and edit the originals in desktop Office on Windows.",
+  "description": "Embed Visio diagrams, PowerPoint slides and draw.io files in notes. Display exported pages and open the originals in their default apps.",
   "author": "ncepuee",
   "authorUrl": "https://github.com/ncepuee",
   "isDesktopOnly": true

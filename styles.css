@@ -145,3 +145,5 @@
   .fv-status { font-size: 10px; padding-inline: 4px; }
   .fv button.fv-button { min-width: 22px; }
 }
+.fv-path { display: block; width: 100%; margin-block-end: var(--size-4-3); }
+.fv-snippet { width: 100%; min-height: 8em; resize: vertical; font-family: var(--font-monospace); }

@@ -1,5 +1,5 @@
 // This test-only plugin is copied into a temporary vault. It never ships in the ZIP.
-const { Plugin, apiVersion, Platform } = require('obsidian');
+const { Plugin, apiVersion } = require('obsidian');
 const { join, dirname, basename } = require('node:path');
 const { writeFileSync, readFileSync, renameSync } = require('node:fs');
 const assert = require('node:assert/strict');
@@ -51,21 +51,23 @@ module.exports = class DesktopCheck extends Plugin {
       await until('the embedded preview for ' + name, () => has(find(name), label));
       const edit = find(name).querySelector('.fv-edit');
       assert.equal(edit.disabled,false);
-      if (!Platform.isWin || name === 'Flow.drawio') assert.equal(edit.title,'Open in default app');
-      else assert.ok(edit.title.includes(name === slide ? 'PowerPoint' : 'Visio'));
+      assert.equal(edit.title,'Open in default app');
+      assert.equal(find(name).querySelector('.fv-office'),null);
       checks.push('Decoded embedded preview and edit control for ' + name);
     }
-    if (Platform.isWin) {
-      for (const [selector, expected] of [['.fv-edit','Open once'],['.fv-office','Enable for this vault']]) {
-        find(slide).querySelector(selector).click();
-        const consent = await until('Office prompt',()=>document.querySelector('.fv-consent'));
-        assert.equal(consent.querySelector('.mod-cta').textContent,expected);
-        consent.querySelector('button:not(.mod-cta)').click();
-        await until('dismissed consent',()=>!document.querySelector('.fv-consent'));
-        assert.ok(ready(find(slide)));
-      }
-      checks.push('Kept automatic Office off after migration and cancelled both prompts');
-    }
+    find(drawing).querySelector('button[title="Show block"]').click();
+    const area=await until('selected snippet',()=>document.querySelector('textarea.fv-snippet'));
+    assert.ok(area.readOnly && area.value.includes('file=Plan.vsdx'));
+    assert.equal(area.selectionEnd-area.selectionStart,area.value.length);
+    area.closest('.modal').querySelector('.modal-close-button').click();
+    checks.push('Displayed the selected code block for manual copying');
+    find(drawing).querySelector('button[title="Change file"]').click();
+    const pathBox=await until('input',()=>document.querySelector('input.fv-path'));
+    pathBox.value='../Bad.pptx';
+    pathBox.form.requestSubmit();
+    assert.ok(pathBox.isConnected);
+    pathBox.closest('.modal').querySelector('.modal-close-button').click();
+    checks.push('Rejected an invalid path in the targeted attachment dialog');
     for (const [name,label] of [[slide,'Slide 2'],[drawing,'Page 2']]) {
       const block = find(name);
       const pages = block.querySelector('select');
@@ -90,14 +92,18 @@ module.exports = class DesktopCheck extends Plugin {
     checks.push('Tracked an attachment rename');
     const unopened = vault.getAbstractFileByPath('Unopened.md');
     const other = vault.getAbstractFileByPath('Unrelated.md');
-    await until('unopened reference',async () => (await vault.read(unopened)).includes('file=New flow.drawio'));
     assert.equal((await vault.read(other)).trim(),'file=Flow.drawio');
-    await vault.modify(other, '~~~fig-view\nfile=New flow.drawio\n~~~\n');
-    await vault.modify(unopened,'Plain text file=New flow.drawio');
+    assert.ok((await vault.read(unopened)).includes('file=Flow.drawio'));
     await this.app.fileManager.renameFile(file,'Final flow.drawio');
-    await until('changed references', async () => (await vault.read(other)).includes('file=Final flow.drawio'));
-    assert.equal(await vault.read(unopened),'Plain text file=New flow.drawio');
-    checks.push('Updated changed and unopened references without rewriting prose');
+    await until('continued tracking',async () => (await vault.read(note)).includes('file=Final flow.drawio'));
+    assert.ok((await vault.read(unopened)).includes('file=Flow.drawio'));
+    checks.push('Updated only viewed figure notes across repeated moves');
+    const imageRoot='FigureView Previews';
+    await vault.createFolder(imageRoot);
+    const canvas=document.createElement('canvas');
+    canvas.width=17; canvas.height=11;
+    canvas.getContext('2d').fillRect(0,0,17,11);
+    const png=await (await fetch(canvas.toDataURL('image/png'))).arrayBuffer();
     for (const name of [slide,drawing]) {
       const tab = workspace.getLeaf('tab');
       await tab.openFile(vault.getAbstractFileByPath(name));
@@ -105,6 +111,14 @@ module.exports = class DesktopCheck extends Plugin {
       await until('tab ' + name, () => ready(tab.view.containerEl.querySelector('.fv-tab')));
       checks.push('Opened dedicated file tab for ' + name);
       const source = vault.getAbstractFileByPath(name);
+      const hash=require('node:crypto').createHash('sha256').update(new Uint8Array(await vault.readBinary(source))).digest('hex');
+      const folder=imageRoot+'/'+hash;
+      await vault.createFolder(folder);
+      const fileName=name===slide?'p-1.png':'v-0.png';
+      const native=()=>{const el=tab.view.containerEl.querySelector('.fv-tab');return el.querySelector('img').naturalWidth===17&&el.querySelector('.fv-status').textContent==='Native preview';};
+      await vault.createBinary(folder+'/'+fileName,png);
+      await until('new vault image for '+name,native);
+      checks.push('Loaded a matching exported page for '+name);
       const update = readFileSync(join(dirname(vault.adapter.getBasePath()), name));
       const label = name === slide ? 'Revised slide' : 'Revised drawing';
       await vault.modifyBinary(source, new Uint8Array(update).buffer);

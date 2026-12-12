@@ -9,7 +9,6 @@ export function chinese(p: Preferences) {
 export function labels(p: Preferences) {
   const zh = chinese(p);
   return {
-    consent: zh ? '开启 Office 预览…' : 'Enable Office previews…',
     choose: zh ? '选择库内文件' : 'Choose file from vault',
     insert: zh ? '插入图纸或幻灯片' : 'Insert a diagram or slide',
     swap: zh ? '更换文件' : 'Change file',
@@ -22,8 +21,10 @@ export function labels(p: Preferences) {
     refresh: zh ? '重新加载' : 'Reload preview',
     expand: zh ? '大图预览' : 'Expand preview',
     pin: zh ? '将当前视图写回笔记' : 'Save current view in note',
-    copy: zh ? '复制当前代码块' : 'Copy current block',
-    copied: zh ? '已复制代码块' : 'Block copied',
+    copy: zh ? '显示代码块' : 'Show block',
+    hint: zh ? '按 Ctrl+C 或 ⌘C 复制选中的代码块。' : 'Press Ctrl+C or ⌘C to copy the selected block.',
+    path: zh ? '输入库内文件路径，例如 Figures/组会.pptx。也可在文件列表中右键文件，选择「显示代码块」。' : 'Enter a vault path such as Figures/Overview.pptx. You can also right-click a file and choose Show block.',
+    confirm: zh ? '确定' : 'Use file',
     resize: zh ? '拖动调整高度' : 'Drag to resize',
     opening: zh ? '正在读取文件…' : 'Reading file…',
     drawing: zh ? '正在生成预览…' : 'Rendering preview…',
@@ -34,9 +35,8 @@ export function labels(p: Preferences) {
     saved: zh ? '已保存视图' : 'View saved',
     native: zh ? '原生预览' : 'Native preview',
     local: zh ? '本地预览' : 'Built-in preview',
-    fallback: zh ? '原生导出不可用 · 基础预览' : 'Office unavailable · Basic preview',
+    fallback: zh ? '未找到原生页图 · 内置预览' : 'No exported page · Built-in preview',
     sizeLimit: zh ? '文件超过 128 MiB' : 'File exceeds 128 MiB',
-    external: zh ? '用系统应用打开' : 'Open in default app',
-    edit: (app: string) => zh ? '使用 ' + app + ' 编辑原件' : 'Edit original in ' + app
+    external: zh ? '用系统应用打开' : 'Open in default app'
   };
 }
