@@ -12,6 +12,7 @@ export class Surface extends MarkdownRenderChild {
   private readonly ui;
   private readonly root: HTMLElement;
   private readonly status: HTMLElement;
+  private readonly officeButton?: HTMLButtonElement;
   private readonly center: HTMLElement;
   private readonly image: HTMLImageElement;
   private readonly curtain: HTMLElement;
@@ -67,6 +68,11 @@ export class Surface extends MarkdownRenderChild {
     this.registerDomEvent(this.pages, 'change', () => this.turn(this.pages.selectedIndex));
     this.next = this.button(foot, 'chevron-right', this.ui.next, () => this.turn(this.view.index + 1));
     this.status = foot.createSpan({ cls: 'fv-status' });
+    if (Platform.isWin && this.view.mode !== 'builtin') {
+      this.officeButton = this.button(foot, 'monitor-check', this.ui.consent, () => this.plugin.askForOffice());
+      this.officeButton.addClass('fv-office');
+      this.officeButton.hide();
+    }
     this.button(foot, 'minus', this.ui.minus, () => this.zoom(0.8));
     this.scale = this.button(foot, '', this.ui.fit, () => this.reset());
     this.scale.classList.add('fv-percent');
@@ -216,6 +222,7 @@ export class Surface extends MarkdownRenderChild {
     this.pages.empty();
     this.status.empty();
     this.editButton.disabled = !file || !format;
+    this.officeButton?.toggle(Boolean(file && format && format !== 'drawio' && !this.plugin.settings.allowOfficePreviews));
     this.previous.disabled = this.next.disabled = true;
     if (!file || !format) {
       this.clearUrl();
@@ -229,6 +236,8 @@ export class Surface extends MarkdownRenderChild {
     this.editButton.setAttribute('aria-label', edit);
     if (file.stat.size > fileLimit) { this.clearUrl(); this.message(this.ui.sizeLimit); return; }
     try {
+      await this.plugin.safeFile(file);
+      if (ticket !== this.generation) return;
       const buffer = await this.app.vault.readBinary(file);
       if (ticket !== this.generation) return;
       const doc = this.loaded = inspectFile(format, Buffer.from(buffer));
@@ -252,7 +261,7 @@ export class Surface extends MarkdownRenderChild {
     this.next.disabled = number === file.pages.length - 1;
     this.message(this.ui.drawing);
     this.status.empty();
-    const viaOffice = this.plugin.settings.office && Platform.isWin && this.view.mode !== 'builtin';
+    const viaOffice = this.plugin.settings.allowOfficePreviews && Platform.isWin && this.view.mode !== 'builtin';
     void this.plugin.renders.draw(file, number, viaOffice).then(result => {
       if (ticket !== this.generation) return;
       const type = result.kind === 'native' ? 'image/png' : 'image/svg+xml';

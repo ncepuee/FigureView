@@ -1,24 +1,5 @@
 import { getLanguage } from 'obsidian';
-
-export interface Preferences {
-  locale: 'en' | 'zh' | 'auto';
-  office: boolean;
-  diagrams: boolean;
-  slides: boolean;
-  flowcharts: boolean;
-  follow: boolean;
-}
-
-export function preferences(data: unknown): Preferences {
-  const p = data && typeof data === 'object' ? data as Record<string, unknown> : {};
-  const toggled = (key: string, value: boolean) => typeof p[key] === 'boolean' ? p[key] : value;
-  return {
-    locale: p.locale === 'en' || p.locale === 'zh' ? p.locale : 'auto',
-    office: toggled('office', p.nativeOffice !== false),
-    diagrams: toggled('diagrams', true), slides: toggled('slides', true),
-    flowcharts: toggled('flowcharts', true), follow: toggled('follow', true)
-  };
-}
+import type { Preferences } from './preferences';
 
 export function chinese(p: Preferences) {
   if (p.locale !== 'auto') return p.locale === 'zh';
@@ -28,6 +9,7 @@ export function chinese(p: Preferences) {
 export function labels(p: Preferences) {
   const zh = chinese(p);
   return {
+    consent: zh ? '开启 Office 预览…' : 'Enable Office previews…',
     choose: zh ? '选择库内文件' : 'Choose file from vault',
     insert: zh ? '插入图纸或幻灯片' : 'Insert a diagram or slide',
     swap: zh ? '更换文件' : 'Change file',

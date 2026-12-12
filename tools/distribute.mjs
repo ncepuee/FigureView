@@ -8,23 +8,23 @@ const install = `dist/${id}`;
 const release = 'dist/release';
 mkdirSync(install, { recursive: true });
 mkdirSync(release, { recursive: true });
-const files = ['main.js', 'manifest.json', 'styles.css', 'LICENSE'];
 const zipEntries = {};
 const hashes = [];
-function publish(name, data) {
-  writeFileSync(`${release}/${name}`, data);
-  hashes.push(createHash('sha256').update(data).digest('hex') + '  ' + name);
+function record(name, bytes) {
+  hashes.push(createHash('sha256').update(bytes).digest('hex') + '  ' + name);
 }
-for (const name of files) {
+for (const name of ['main.js', 'manifest.json', 'styles.css', 'LICENSE']) {
   const bytes = readFileSync(name);
   writeFileSync(`${install}/${name}`, bytes);
   zipEntries[id + '/' + name] = bytes;
-  publish(name, bytes);
+  if (name !== 'LICENSE') {
+    writeFileSync(`${release}/${name}`, bytes);
+    record(name, bytes);
+  }
 }
 const archive = zipSync(zipEntries, { level: 9, mtime: new Date(2026, 0, 1) });
 const zip = `${id}-${version}.zip`;
 writeFileSync('dist/' + zip, archive);
-publish(zip, archive);
-publish(`FigureView-logo-${version}.png`, readFileSync('assets/figureview-logo.png'));
-writeFileSync(`${release}/SHA256SUMS-${version}.txt`, hashes.join('\n') + '\n');
-console.log(`Created dist/${zip} and the GitHub assets in ${release}.`);
+record(zip, archive);
+writeFileSync(`dist/SHA256SUMS-${version}.txt`, hashes.join('\n') + '\n');
+console.log(`Created dist/${zip}, checksums and three Obsidian assets in ${release}.`);
