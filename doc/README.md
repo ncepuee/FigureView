@@ -1,6 +1,6 @@
 # FigureView 使用手册
 
-[English](../README.md) · [简体中文](../README_CN.md) · [下载 1.0.0](https://github.com/ncepuee/FigureView/releases/download/1.0.0/fig-view-1.0.0.zip) · [更新记录](../CHANGELOG.md)
+[English](../README.md) · [简体中文](../README_CN.md) · [下载 1.0.1](https://github.com/ncepuee/FigureView/releases/tag/1.0.1) · [更新记录](../CHANGELOG.md)
 
 **Figure View** 将笔记指向库里的图纸或幻灯片。用不同代码块引用同一份源文件，就能在多篇笔记里单独设置页码和缩放。
 

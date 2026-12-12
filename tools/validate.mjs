@@ -29,23 +29,19 @@ assert.ok(bundle.includes('class') && bundle.includes('fig-view') && !bundle.inc
 assert.ok(!bundle.includes('node_modules/'), 'Runtime dependencies must be reviewed before shipping.');
 const release = 'dist/release';
 const archive = `${id}-${version}.zip`;
-const picture = `FigureView-logo-${version}.png`;
-const sums = `SHA256SUMS-${version}.txt`;
-const files = ['main.js', 'manifest.json', 'styles.css', 'LICENSE'];
-const assets = [...files, archive, picture];
-const readAsset = file => readFileSync(join(release, file));
-assert.deepEqual(readdirSync(release).sort(), [...assets, sums].sort(), 'Unexpected release files. Package in a clean directory.');
-assert.deepEqual(readAsset(picture), readFileSync('assets/figureview-logo.png'));
-assert.deepEqual(readAsset(archive), readFileSync(join('dist', archive)));
+const files = ['main.js', 'manifest.json', 'styles.css'];
+const readAsset = file => readFileSync(file === archive ? join('dist', file) : join(release, file));
+assert.deepEqual(readdirSync(release).sort(), [...files].sort(), 'Release must contain exactly the three plugin files.');
 const parts = unzipSync(readAsset(archive));
-assert.deepEqual(Object.keys(parts).sort(), files.map(f => id + '/' + f).sort());
-for (const file of files) {
+const manual = [...files, 'LICENSE'];
+assert.deepEqual(Object.keys(parts).sort(), manual.map(f => id + '/' + f).sort());
+for (const file of manual) {
   const bytes = readFileSync(file);
-  assert.deepEqual(readAsset(file), bytes);
+  if (file !== 'LICENSE') assert.deepEqual(readAsset(file), bytes);
   assert.deepEqual(readFileSync(join('dist', id, file)), bytes);
   assert.deepEqual(Buffer.from(parts[id + '/' + file]), bytes);
 }
-assert.equal(readAsset(sums).toString(), assets.map(name =>
+assert.equal(text('dist/SHA256SUMS-' + version + '.txt'), [...files, archive].map(name =>
   createHash('sha256').update(readAsset(name)).digest('hex') + '  ' + name + '\n').join(''));
 for (const folder of ['.', 'doc', 'assets']) {
   for (const name of readdirSync(folder).filter(n => n.endsWith('.md'))) {
@@ -59,7 +55,8 @@ for (const folder of ['.', 'doc', 'assets']) {
   }
 }
 for (const page of ['README.md', 'README_CN.md']) {
-  assert.ok(text(page).includes(`/releases/download/${version}/${archive}`), page + ' download link');
+  for (const file of files) assert.ok(text(page).includes('/releases/download/' + version + '/' + file), page + ' ' + file);
+  assert.ok(text(page).includes('Agent_used%40' + version), page + ' agent badge');
   assert.ok(text(page).includes('/releases/tag/' + version), page + ' tag link');
 }
 console.log(`Verified ${id} ${version}, manifest, release assets, ZIP content, checksums and documentation links.`);

@@ -32,7 +32,7 @@ save(join(probe,'manifest.json'), {
 copyFileSync('tests/desktop/probe.cjs',join(probe,'main.js'));
 save(join(settings,'community-plugins.json'), ['fig-view','figureview-test']);
 save(join(settings,'app.json'), { defaultViewMode:'preview', showUnsupportedFiles:true });
-save(join(plugins,'fig-view','data.json'), { locale:'en', office:false });
+save(join(plugins,'fig-view','data.json'), { locale:'en', office:true });
 save(join(profile,'obsidian.json'), {updateDisabled:true, vaults:{[id]:{path:vault,ts:Date.now(),open:true}}});
 
 // Test profile preferences are isolated to the random ID above.
@@ -66,6 +66,8 @@ createSample('Plan.vsdx', {
 writeFileSync(join(vault,'Flow.drawio'), '<mxGraphModel><mxCell id="cell" vertex="1" value="Before"><mxGeometry width="120" height="48"/></mxCell></mxGraphModel>');
 writeFileSync(join(vault,'Check.md'), ['Demo & 组会.pptx','Plan.vsdx','Flow.drawio'].map(name =>
   '```fig-view\nfile=' + name + '|height=170\n```').join('\n\n'));
+writeFileSync(join(vault, 'Unopened.md'), '~~~fig-view\nfile=Flow.drawio\n~~~\n');
+writeFileSync(join(vault, 'Unrelated.md'), 'file=Flow.drawio\n');
 const report = join(root,'report.json');
 const app = spawn(bin, ['--user-data-dir='+profile,'--disable-gpu'], {
   stdio:['ignore','ignore','pipe'], windowsHide:true

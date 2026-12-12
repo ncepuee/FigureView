@@ -113,15 +113,30 @@ export function replaceFigure(text: string, line: number | undefined, previous: 
   return text.slice(0, chosen.first) + chosen.prefix + encodeFigure(view) + eol + text.slice(chosen.last);
 }
 
+const fileField = /(^[ \t>]*|\|[ \t]*)(file[ \t]*=[ \t]*)([^|\r\n]*?)(?=[ \t]*(?:\||\r?$))/gim;
+
+export function referencedFiles(text: string): Set<string> {
+  const files = new Set<string>();
+  if (text.includes(language)) {
+    for (const block of regions(text)) {
+      for (const match of block.body.matchAll(fileField)) {
+        const path = match[3]!.replaceAll('\\', '/');
+        if (withinVault(path) && formatOf(path)) files.add(path);
+      }
+    }
+  }
+  return files;
+}
+
 export function followMove(text: string, before: string, after: string): string {
   if (!withinVault(after) || !text.includes(language)) return text;
   let output = text;
   for (const region of regions(text).reverse()) {
     const old = text.slice(region.first, region.last);
-    const changed = old.replace(/(^[ \t>]*|\|[ \t]*)(file[ \t]*=[ \t]*)([^|\r\n]*?)(?=[ \t]*(?:\||\r?$))/gim,
+    const changed = old.replace(fileField,
       (whole: string, lead: string, key: string, value: string) => {
         const path = value.replaceAll('\\', '/');
-        if (path !== before && !path.startsWith(before + '/')) return whole;
+        if (!withinVault(path) || !formatOf(path) || (path !== before && !path.startsWith(before + '/'))) return whole;
         return lead + key + after + path.slice(before.length);
       });
     output = output.slice(0, region.first) + changed + output.slice(region.last);

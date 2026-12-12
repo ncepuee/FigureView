@@ -55,6 +55,17 @@ module.exports = class DesktopCheck extends Plugin {
       else assert.ok(edit.title.includes(name === slide ? 'PowerPoint' : 'Visio'));
       checks.push('Decoded embedded preview and edit control for ' + name);
     }
+    if (Platform.isWin) {
+      for (const [selector, expected] of [['.fv-edit','Open once'],['.fv-office','Enable for this vault']]) {
+        find(slide).querySelector(selector).click();
+        const consent = await until('Office prompt',()=>document.querySelector('.fv-consent'));
+        assert.equal(consent.querySelector('.mod-cta').textContent,expected);
+        consent.querySelector('button:not(.mod-cta)').click();
+        await until('dismissed consent',()=>!document.querySelector('.fv-consent'));
+        assert.ok(ready(find(slide)));
+      }
+      checks.push('Kept automatic Office off after migration and cancelled both prompts');
+    }
     for (const [name,label] of [[slide,'Slide 2'],[drawing,'Page 2']]) {
       const block = find(name);
       const pages = block.querySelector('select');
@@ -77,6 +88,16 @@ module.exports = class DesktopCheck extends Plugin {
     await this.app.fileManager.renameFile(file, 'New flow.drawio');
     await until('updated link',async () => (await vault.read(note)).includes('file=New flow.drawio'));
     checks.push('Tracked an attachment rename');
+    const unopened = vault.getAbstractFileByPath('Unopened.md');
+    const other = vault.getAbstractFileByPath('Unrelated.md');
+    await until('unopened reference',async () => (await vault.read(unopened)).includes('file=New flow.drawio'));
+    assert.equal((await vault.read(other)).trim(),'file=Flow.drawio');
+    await vault.modify(other, '~~~fig-view\nfile=New flow.drawio\n~~~\n');
+    await vault.modify(unopened,'Plain text file=New flow.drawio');
+    await this.app.fileManager.renameFile(file,'Final flow.drawio');
+    await until('changed references', async () => (await vault.read(other)).includes('file=Final flow.drawio'));
+    assert.equal(await vault.read(unopened),'Plain text file=New flow.drawio');
+    checks.push('Updated changed and unopened references without rewriting prose');
     for (const name of [slide,drawing]) {
       const tab = workspace.getLeaf('tab');
       await tab.openFile(vault.getAbstractFileByPath(name));

@@ -3,11 +3,13 @@ import {
   Platform, Plugin, PluginSettingTab, Setting, TFile, TFolder, type WorkspaceLeaf, type SettingDefinitionControl, requireApiVersion
 } from 'obsidian';
 import { shell } from 'electron';
-import { realpath } from 'node:fs/promises';
-import { isAbsolute, relative } from 'node:path';
+import { resolveOriginal } from './fileSafety';
+import { OfficeConsent } from './consent';
+import { ReferenceIndex } from './references';
 import { editOriginal } from './windows';
 import { followMove, formatOf, formats, language, parseFigure, replaceFigure, snippet, withinVault, type Figure } from './notation';
-import { chinese, labels, preferences, type Preferences } from './options';
+import { chinese, labels } from './options';
+import { preferences, type Preferences } from './preferences';
 import { RenderSession } from './session';
 import { Surface } from './surface';
 import icon from '../assets/figureview-icon.svg';
@@ -74,11 +76,11 @@ class OptionsTab extends PluginSettingTab {
         options: { auto: zh ? '跟随系统' : 'Automatic', en: 'English', zh: '简体中文' } }
     }];
     const flag = (key: Exclude<keyof Preferences, 'locale'>, name: string, desc: string) => {
-      items.push({ name, desc, control: { type: 'toggle', key, defaultValue: true } });
+      items.push({ name, desc, control: { type: 'toggle', key, defaultValue: key !== 'allowOfficePreviews' } });
     };
-    if (Platform.isWin) flag('office', zh ? '使用本机 Office 生成预览' : 'Use local Office for previews',
-      zh ? '只在可信的笔记库中开启。通过 Windows PowerShell 调用 Visio 或 PowerPoint 只读打开临时副本。' :
-        'For trusted vaults only. Windows PowerShell opens a temporary copy read-only with Visio or PowerPoint.');
+    if (Platform.isWin) flag('allowOfficePreviews', zh ? '使用本机 Office 生成预览' : 'Use local Office for previews',
+      zh ? '仅对可信库开启。Windows PowerShell 会调用 Visio 或 PowerPoint，并在库外系统临时目录创建文档副本和预览图。' :
+        'Only enable for trusted vaults. Windows PowerShell runs Visio or PowerPoint using a copy and image in the system temporary folder outside the vault.');
     flag('follow', zh ? '跟踪附件路径' : 'Track attachment paths',
       zh ? '重命名或移动附件时，更新代码块中匹配的库内完整路径。' :
         'Update exact vault paths in figure blocks after a file or folder moves.');
@@ -90,16 +92,17 @@ class OptionsTab extends PluginSettingTab {
   }
 
   async setControlValue(key: string, value: unknown) {
-    const p = this.owner.settings = preferences({ ...this.owner.settings, [key]: value });
-    await this.owner.saveData(p);
-    if (key === 'office') this.owner.refresh();
+    await this.owner.changeSetting(key, value);
     if (key === 'locale') {
       if (requireApiVersion('1.13.0')) this.update();
-      else this.display();
+      else this.renderLegacy();
     }
   }
 
-  display() {
+  // Only hosts older than 1.13 call this fallback.
+  display() { this.renderLegacy(); }
+
+  private renderLegacy() {
     this.containerEl.empty();
     for (const item of this.getSettingDefinitions()) {
       const field = new Setting(this.containerEl).setName(item.name);
@@ -122,6 +125,8 @@ export default class FigureView extends Plugin {
   readonly surfaces = new Set<Surface>();
   readonly expanded = new Set<Focus>();
   private writes = Promise.resolve();
+  private references = new ReferenceIndex<TFile>();
+  private consent?: OfficeConsent;
   private running = false;
 
   async onload() {
@@ -184,39 +189,97 @@ export default class FigureView extends Plugin {
     const update = (file: unknown) => {
       if (file instanceof TFile && formatOf(file.path)) this.refresh(file);
     };
-    this.registerEvent(this.app.vault.on('modify', update));
-    this.registerEvent(this.app.vault.on('create', update));
-    this.registerEvent(this.app.vault.on('delete', update));
+    const track = (file: unknown) => {
+      update(file);
+      if (this.settings.follow && file instanceof TFile && file.extension === 'md') this.references.invalidate(file);
+    };
+    this.registerEvent(this.app.vault.on('modify', track));
+    this.app.workspace.onLayoutReady(() => {
+      if (this.running) this.registerEvent(this.app.vault.on('create', track));
+    });
+    this.registerEvent(this.app.vault.on('delete', file => {
+      update(file);
+      if (file instanceof TFile) this.references.forget(file);
+    }));
     this.registerEvent(this.app.vault.on('rename', (file, old) => {
-      if (file instanceof TFile && !formatOf(old) && !formatOf(file.path)) return;
+      if (file instanceof TFile) {
+        if (this.settings.follow && file.extension === 'md') this.references.invalidate(file);
+        else if (old.endsWith('.md')) this.references.forget(file);
+        if (!formatOf(old) && !formatOf(file.path)) return;
+      }
       if (file instanceof TFile) this.refresh(file, old);
       if (file instanceof TFolder) this.refresh();
       if (this.settings.follow && old && old !== file.path) {
-        const path = file.path;
-        this.writes = this.writes.then(() => this.moveLinks(old, path)).catch(() => { new Notice(ui.failed); });
+        const path = file.path, index = this.references;
+        this.writes = this.writes.then(() => this.moveLinks(index, old, path)).catch(() => { new Notice(ui.failed); });
       }
     }));
   }
 
   onunload() {
     this.running = false;
+    this.references = new ReferenceIndex();
+    this.consent?.close();
     for (const window of this.expanded) window.close();
     for (const surface of this.surfaces) surface.unload();
     this.renders.dispose();
   }
 
-  private async moveLinks(before: string, after: string) {
+  async changeSetting(key: string, value: unknown) {
+    if (!this.running) return;
+    const next = preferences({ ...this.settings, [key]: value });
+    this.settings = next;
+    if (key === 'follow' && !next.follow) this.references = new ReferenceIndex();
+    if (key === 'allowOfficePreviews') {
+      // Drop pending exports and cached Office images as soon as access is revoked.
+      if (!next.allowOfficePreviews) {
+        this.renders.dispose();
+        this.renders = new RenderSession();
+      }
+      this.refresh();
+    }
+    await this.saveData(next);
+  }
+
+  askForOffice() {
+    if (!Platform.isWin || !this.running || this.settings.allowOfficePreviews) return;
+    this.consent?.close();
+    this.consent = new OfficeConsent(this.app, chinese(this.settings), () => {
+      void this.changeSetting('allowOfficePreviews', true).catch(() => new Notice(labels(this.settings).failed));
+    });
+    this.consent.open();
+  }
+
+  private async moveLinks(index: ReferenceIndex<TFile>, before: string, after: string) {
     const { vault, metadataCache } = this.app;
-    for (const note of vault.getMarkdownFiles()) {
-      if (!this.running || !this.settings.follow) return;
+    const active = () => this.running && this.settings.follow && index === this.references;
+    const exists = (note: TFile) => note.extension === 'md' && vault.getAbstractFileByPath(note.path) === note;
+    if (!active()) return;
+    index.start(() => vault.getMarkdownFiles().filter(note => {
       const sections = metadataCache.getFileCache(note)?.sections;
-      if (sections && !sections.some(s => ['code', 'blockquote', 'callout', 'list'].includes(s.type))) continue;
-      const original = await vault.cachedRead(note);
-      if (!this.running) return;
-      if (followMove(original, before, after) !== original) {
-        await vault.process(note, current => followMove(current, before, after));
+      return !sections || sections.some(s => ['code', 'blockquote', 'callout', 'list'].includes(s.type));
+    }));
+    let failed = false;
+    for (const note of index.pending()) {
+      if (!active()) return;
+      if (!exists(note)) { index.forget(note); continue; }
+      try {
+        const data = await vault.cachedRead(note);
+        if (exists(note)) index.update(note, data);
+      } catch { if (exists(note)) failed = true; }
+    }
+    for (const note of index.targets(before)) {
+      if (!active()) return;
+      if (!exists(note)) { index.forget(note); continue; }
+      try {
+        // Always match against the latest text inside the atomic write.
+        const written = await vault.process(note, text => active() ? followMove(text, before, after) : text);
+        if (exists(note)) index.update(note, written);
+      } catch {
+        if (exists(note)) { index.invalidate(note); failed = true; }
       }
     }
+    if (failed && active()) new Notice(labels(this.settings).failed);
   }
 
   refresh(file?: TFile, old?: string) {
@@ -246,17 +309,31 @@ export default class FigureView extends Plugin {
     return ui.edit(type === 'pptx' ? 'PowerPoint' : 'Visio');
   }
 
-  async edit(file: TFile, useDefault = false) {
+  async safeFile(file: TFile) {
     const adapter = this.app.vault.adapter;
+    if (!(adapter instanceof FileSystemAdapter)) throw new Error('File unavailable.');
+    return resolveOriginal(adapter.getBasePath(), adapter.getFullPath(file.path), file.path);
+  }
+
+  async edit(file: TFile, useDefault = false) {
     const type = formatOf(file.path);
-    try {
-      if (!(adapter instanceof FileSystemAdapter) || !type || !withinVault(file.path)) throw new Error('File unavailable.');
-      const base = await realpath(adapter.getBasePath());
-      const target = await realpath(adapter.getFullPath(file.path));
-      const rel = relative(base, target);
-      if (isAbsolute(rel) || /^(?:\.\.)(?:[\\/]|$)/.test(rel) || formatOf(target) !== type) throw new Error('Invalid target.');
-      if (!useDefault && Platform.isWin && type !== 'drawio') await editOriginal(target);
-      else if (await shell.openPath(target)) throw new Error('No file association.');
-    } catch { new Notice(labels(this.settings).failed); }
+    if (!type || !this.running) return;
+    const office = !useDefault && Platform.isWin && type !== 'drawio';
+    const original = file.path;
+    const open = async () => {
+      try {
+        if (!this.running || original !== file.path || this.app.vault.getAbstractFileByPath(original) !== file) return;
+        const target = await this.safeFile(file);
+        if (!this.running || original !== file.path) return;
+        if (office) await editOriginal(target);
+        else if (await shell.openPath(target)) throw new Error('No file association.');
+      } catch { new Notice(labels(this.settings).failed); }
+    };
+    if (office && !this.settings.allowOfficePreviews) {
+      this.consent?.close();
+      this.consent = new OfficeConsent(this.app, chinese(this.settings), () => { void open(); },
+        type === 'pptx' ? 'PowerPoint' : 'Visio');
+      this.consent.open();
+    } else await open();
   }
 }

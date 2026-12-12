@@ -5,14 +5,17 @@
 - [ ] Match `manifest.json`, `versions.json`, `package.json`, the npm lockfile, both READMEs and the changelog. Use a numeric `x.y.z` Git tag that exactly matches the manifest.
 - [ ] Run [the local build and tests](CONTRIBUTING.md) on Node.js 24. Review the lockfile, output and staged file list. Exclude personal paths, vaults, test documents and credentials.
 - [ ] On Windows, open synthetic two-page VSDX and PPTX files in a disposable Obsidian vault. Test named and numbered pages in notes and file tabs, pinning, renaming, the Office pencil, saving and refreshing both views.
-- [ ] Disable Office previews. Check local rendering, a draw.io file and invalid input. Review the English and Chinese interfaces.
-- [ ] Confirm Windows, Ubuntu and both macOS CI jobs are green on the reviewed commit. Confirm that all four builds have matching checksums and the tag resolves to the same commit. Publish one ZIP for all systems.
+- [ ] Check fresh installs and upgrades from 1.0.0 with automatic Office previews off. Cancel both prompts, test a one-time edit, enable previews and revoke access. Check local rendering, a draw.io file and invalid input. Review the English and Chinese interfaces.
+- [ ] Confirm Windows, Ubuntu and both macOS CI jobs are green on the reviewed commit. Confirm that all four builds have matching checksums and the tag resolves to the same commit. Use one build for all systems.
 
 ## Publish
 
-- [ ] Download the tagged CI artifact and verify `SHA256SUMS-<version>.txt`. Attach `main.js`, `manifest.json` and `styles.css` as individual GitHub Release assets together with the ZIP, logo, license and checksums.
+- [ ] Download the tagged CI artifacts. Compare all files with the local `dist/SHA256SUMS-<version>.txt`. Verify each standalone file with `gh attestation verify <file> --repo ncepuee/FigureView` and confirm the source tag.
+- [ ] Attach only `main.js`, `manifest.json` and `styles.css` as individual GitHub Release assets. Include the SHA-256 values, migration instructions and a link to the separate manual ZIP in the release notes. Specify the 90-day retention and GitHub sign-in requirement.
 - [ ] Publish a stable release. Confirm the public files match the tag and the ZIP contains one `fig-view/` folder. Test a clean installation from the public download.
 - [ ] Use a new version for subsequent updates. Record user-visible changes and any migration instructions.
+
+- [ ] For an existing [directory entry](https://community.obsidian.md/account/plugins/fig-view), check for the new release. Compare the version and commit, review warnings and recommendations, and record whether the source rebuild matched.
 
 ## First community listing
 
