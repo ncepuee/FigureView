@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { ReferenceIndex } from '../src/references';
 import { followMove, referencedFiles } from '../src/notation';
 
@@ -12,16 +12,14 @@ describe('Incremental reference tracking', () => {
     expect([...referencedFiles(data)]).toEqual(['图/内/A.pptx','Book.vsdx','Flow.drawio']);
     expect(followMove(data, '图', 'New')).toContain('file=New/内/A.pptx');
   });
-  it('queries the first batch only once and refreshes only changed notes', () => {
+  it('only tracks observed notes and refreshes only changed notes', () => {
     const idx = new ReferenceIndex<number>();
-    const load = vi.fn(() => Array.from({length: 1000}, (_,i) => i));
-    idx.start(load);
+    for (let i=0; i<1000; i++) idx.observe(i);
     for (const note of idx.pending()) idx.update(note, block('F/' + note + '.vsdx'));
     expect(idx.targets('F/51.vsdx')).toEqual([51]);
     idx.invalidate(5);
     idx.invalidate(5);
-    idx.start(load);
-    expect(load).toHaveBeenCalledOnce();
+    idx.invalidate(2000);
     expect(idx.pending()).toEqual([5]);
     idx.update(5, 'The embed was removed.');
     expect(idx.targets('F/5.vsdx')).toEqual([]);
@@ -55,10 +53,14 @@ describe('Incremental reference tracking', () => {
     expect(idx.pending()).toEqual([]);
     expect(idx.targets('slides')).toHaveLength(0);
   });
-  it('includes unsaved metadata changes before the first tracked move', () => {
+  it('never queues a note that did not display a figure', () => {
     const idx = new ReferenceIndex<number>();
     idx.invalidate(2);
-    idx.start(()=>[1]);
-    expect(idx.pending()).toEqual([2,1]);
+    expect(idx.pending()).toEqual([]);
+    idx.observe(1);
+    expect(idx.pending()).toEqual([1]);
+    idx.forget(1);
+    idx.invalidate(1);
+    expect(idx.pending()).toEqual([]);
   });
 });

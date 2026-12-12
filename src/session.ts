@@ -1,34 +1,46 @@
 import { createHash } from 'node:crypto';
 import type { OpenFigure } from './container';
-import { exportPage } from './windows';
 import { localPreview } from './vector';
 
 type Render = (file: OpenFigure, index: number) => Promise<Buffer>;
 interface Result { image: Buffer; kind: 'native' | 'local' | 'fallback' }
-const native: Render = (file, index) => {
-  if (file.format === 'drawio') throw new Error('No Office renderer.');
-  const page = file.pages[index]!;
-  return exportPage(file.data, file.format, page.ordinal, page.officeId);
-};
+const digests = new WeakMap<OpenFigure, string>();
+export const previewRoot = 'FigureView Previews/';
+export const maxImage = 48 * 1024 * 1024;
 
-/** COM export jobs are serialized. Multiple panes awaiting one snapshot share a single job. */
+// The separately run Office exporter uses the same content hash and native page identifiers.
+export function previewPath(file: OpenFigure, index: number): string {
+  const page = file.pages[index];
+  if (!page || file.format === 'drawio') throw new Error('Unknown page.');
+  let hash = digests.get(file);
+  if (!hash) {
+    hash = createHash('sha256').update(file.data).digest('hex');
+    digests.set(file, hash);
+  }
+  const id = file.format === 'pptx' ? 'p-' + (page.ordinal + 1) :
+    page.officeId && /^\d{1,10}$/.test(page.officeId) ? 'v-' + Number(page.officeId) : 'page-' + (page.ordinal + 1);
+  return previewRoot + hash + '/' + id + '.png';
+}
+
+export function checkImage(data: Buffer): void {
+  if (data.length > maxImage || data.length < 33 || data.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
+    data.toString('ascii', 12, 16) !== 'IHDR') throw new Error('Invalid PNG.');
+  const w = data.readUInt32BE(16), h = data.readUInt32BE(20);
+  if (!w || !h || w > 16384 || h > 16384 || w * h > 48000000) throw new Error('Image exceeds display limits.');
+}
+
+// Multiple panes share the same vault read. Discard outdated results on a file event.
 export class RenderSession {
   private chain = Promise.resolve();
   private jobs = new Map<string, Promise<Buffer>>();
   private snapshots = new Map<string, Buffer>();
-  private names = new WeakMap<OpenFigure, string>();
   private usage = 0;
   private closed = false;
 
-  constructor(private readonly office: Render = native, private readonly capacity = 64 * 1024 * 1024) {}
+  constructor(private readonly readImage: Render, private readonly capacity = 64 * 1024 * 1024) {}
 
   private cached(file: OpenFigure, index: number): Promise<Buffer> {
-    let id = this.names.get(file);
-    if (!id) {
-      id = createHash('sha256').update(file.data).digest('hex');
-      this.names.set(file, id);
-    }
-    const key = [file.format, id, index].join('/');
+    const key = previewPath(file, index);
     const image = this.snapshots.get(key);
     if (image) {
       this.snapshots.delete(key);
@@ -37,10 +49,10 @@ export class RenderSession {
     }
     const current = this.jobs.get(key);
     if (current) return current;
-    const request = this.chain.then(async () => {
+    const request: Promise<Buffer> = this.chain.then(async () => {
       if (this.closed) throw new Error('Session ended.');
-      const bytes = await this.office(file, index);
-      if (!this.closed && bytes.length <= this.capacity) {
+      const bytes = await this.readImage(file, index);
+      if (!this.closed && this.jobs.get(key) === request && bytes.length <= this.capacity) {
         this.snapshots.set(key, bytes);
         this.usage += bytes.length;
         for (const [old, data] of this.snapshots) {
@@ -50,13 +62,20 @@ export class RenderSession {
         }
       }
       return bytes;
-    }).finally(() => this.jobs.delete(key));
+    }).finally(() => { if (this.jobs.get(key) === request) this.jobs.delete(key); });
     this.jobs.set(key, request);
     this.chain = request.then(() => undefined, () => undefined);
     return request;
   }
 
-  async draw(file: OpenFigure, index: number, useOffice: boolean): Promise<Result> {
+  invalidate(path: string) {
+    const previous = this.snapshots.get(path);
+    if (previous) this.usage -= previous.length;
+    this.snapshots.delete(path);
+    this.jobs.delete(path);
+  }
+
+  async draw(file: OpenFigure, index: number, useOffice: boolean, requested = true): Promise<Result> {
     if (this.closed) throw new Error('Session ended.');
     const attempt = useOffice && file.format !== 'drawio';
     if (attempt) {
@@ -66,7 +85,7 @@ export class RenderSession {
         if (this.closed) throw new Error('Session ended.');
       }
     }
-    return { image: localPreview(file, index), kind: attempt ? 'fallback' : 'local' };
+    return { image: localPreview(file, index), kind: attempt && requested ? 'fallback' : 'local' };
   }
 
   dispose() {

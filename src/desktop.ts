@@ -1,33 +1,20 @@
 import {
-  addIcon, removeIcon, App, FileSystemAdapter, FileView, FuzzySuggestModal, Modal, Notice,
-  Platform, Plugin, PluginSettingTab, Setting, TFile, TFolder, type WorkspaceLeaf, type SettingDefinitionControl, requireApiVersion
+  addIcon, removeIcon, FileSystemAdapter, FileView, Modal, Notice,
+  Plugin, PluginSettingTab, Setting, TFile, TFolder, type WorkspaceLeaf, type SettingDefinitionControl, requireApiVersion
 } from 'obsidian';
 import { shell } from 'electron';
-import { resolveOriginal } from './fileSafety';
-import { OfficeConsent } from './consent';
+import { editorPath } from './fileSafety';
+import { BlockDialog, PathDialog } from './dialogs';
 import { ReferenceIndex } from './references';
-import { editOriginal } from './windows';
 import { followMove, formatOf, formats, language, parseFigure, replaceFigure, snippet, withinVault, type Figure } from './notation';
 import { chinese, labels } from './options';
 import { preferences, type Preferences } from './preferences';
-import { RenderSession } from './session';
+import { RenderSession, checkImage, maxImage, previewPath, previewRoot } from './session';
 import { Surface } from './surface';
 import icon from '../assets/figureview-icon.svg';
 
 const viewKey = 'fig-view-document';
 const iconKey = 'fig-view-mark';
-
-class Library extends FuzzySuggestModal<TFile> {
-  constructor(app: App, placeholder: string, private readonly accept: (file: TFile) => void) {
-    super(app);
-    this.setPlaceholder(placeholder);
-  }
-  getItems() {
-    return this.app.vault.getFiles().filter(f => formatOf(f.path) && withinVault(f.path) && !f.name.startsWith('~$'));
-  }
-  getItemText(item: TFile) { return item.path; }
-  onChooseItem(item: TFile) { this.accept(item); }
-}
 
 class DocumentTab extends FileView {
   private display?: Surface;
@@ -76,14 +63,14 @@ class OptionsTab extends PluginSettingTab {
         options: { auto: zh ? '跟随系统' : 'Automatic', en: 'English', zh: '简体中文' } }
     }];
     const flag = (key: Exclude<keyof Preferences, 'locale'>, name: string, desc: string) => {
-      items.push({ name, desc, control: { type: 'toggle', key, defaultValue: key !== 'allowOfficePreviews' } });
+      items.push({ name, desc, control: { type: 'toggle', key, defaultValue: true } });
     };
-    if (Platform.isWin) flag('allowOfficePreviews', zh ? '使用本机 Office 生成预览' : 'Use local Office for previews',
-      zh ? '仅对可信库开启。Windows PowerShell 会调用 Visio 或 PowerPoint，并在库外系统临时目录创建文档副本和预览图。' :
-        'Only enable for trusted vaults. Windows PowerShell runs Visio or PowerPoint using a copy and image in the system temporary folder outside the vault.');
-    flag('follow', zh ? '跟踪附件路径' : 'Track attachment paths',
-      zh ? '重命名或移动附件时，更新代码块中匹配的库内完整路径。' :
-        'Update exact vault paths in figure blocks after a file or folder moves.');
+    flag('usePageImages', zh ? '优先显示库内 Office 原生页图' : 'Prefer Office page images in the vault',
+      zh ? '显示与当前附件匹配的 Visio 和 PowerPoint 导出图。需要单独运行 Windows 导出工具。' :
+        'Use matching Visio and PowerPoint images created by the separate Windows exporter.');
+    flag('follow', zh ? '跟踪已预览笔记中的附件路径' : 'Track paths in viewed notes',
+      zh ? '移动附件时，只更新本次会话中已预览过图纸的笔记。' :
+        'Update matching paths only in notes that displayed figures during this session.');
     const hint = zh ? '控制文件列表中的独立预览标签页，重载插件后生效。' : 'Open attachments in a preview tab. Reload the plugin to apply.';
     flag('diagrams', 'Visio (.vsdx)', hint);
     flag('slides', 'PowerPoint (.pptx)', hint);
@@ -121,18 +108,23 @@ class OptionsTab extends PluginSettingTab {
 
 export default class FigureView extends Plugin {
   settings = preferences(null);
-  renders = new RenderSession();
+  renders!: RenderSession;
   readonly surfaces = new Set<Surface>();
   readonly expanded = new Set<Focus>();
   private writes = Promise.resolve();
   private references = new ReferenceIndex<TFile>();
-  private consent?: OfficeConsent;
   private running = false;
 
   async onload() {
     this.running = true;
     this.settings = preferences(await this.loadData());
-    this.renders = new RenderSession();
+    this.renders = new RenderSession(async (file, page) => {
+      const image = this.app.vault.getAbstractFileByPath(previewPath(file, page));
+      if (!(image instanceof TFile) || image.stat.size > maxImage) throw new Error('Page not available.');
+      const bytes = Buffer.from(await this.app.vault.readBinary(image));
+      checkImage(bytes);
+      return bytes;
+    });
     const ui = labels(this.settings);
     const symbol = icon.match(/<path\b[^>]*\/>/)?.[0];
     if (symbol) {
@@ -156,6 +148,8 @@ export default class FigureView extends Plugin {
     }
     this.registerMarkdownCodeBlockProcessor(language, (source, container, context) => {
       const state = parseFigure(source);
+      const origin = this.app.vault.getAbstractFileByPath(context.sourcePath);
+      if (origin instanceof TFile && origin.extension === 'md' && this.settings.follow) this.references.observe(origin);
       const write = async (replacement: Figure) => {
         const note = this.app.vault.getAbstractFileByPath(context.sourcePath);
         if (!(note instanceof TFile) || note.extension !== 'md') throw new Error('Note unavailable.');
@@ -179,15 +173,21 @@ export default class FigureView extends Plugin {
       }
     });
     this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
-      if (file instanceof TFile && formatOf(file.path)) {
-        menu.addItem(item => item.setTitle(this.editLabel(file)).setIcon('pencil').onClick(() => this.edit(file)));
-        if (Platform.isWin && formatOf(file.path) !== 'drawio') {
-          menu.addItem(item => item.setTitle(labels(this.settings).external).setIcon('external-link').onClick(() => this.edit(file, true)));
-        }
+      if (file instanceof TFile && formatOf(file.path) && withinVault(file.path)) {
+        menu.addItem(item => item.setTitle(ui.external).setIcon('pencil').onClick(() => this.edit(file)));
+        menu.addItem(item => item.setTitle(ui.copy).setIcon('file-code').onClick(() =>
+          this.showBlock(snippet(parseFigure('file=' + file.path)))));
       }
     }));
+    const pageChanged = (path: string) => {
+      if (!path.startsWith(previewRoot) || !path.endsWith('.png')) return;
+      this.renders.invalidate(path);
+      for (const output of this.surfaces) output.pageChanged(path);
+    };
     const update = (file: unknown) => {
-      if (file instanceof TFile && formatOf(file.path)) this.refresh(file);
+      if (!(file instanceof TFile)) return;
+      if (formatOf(file.path)) this.refresh(file);
+      else pageChanged(file.path);
     };
     const track = (file: unknown) => {
       update(file);
@@ -205,6 +205,8 @@ export default class FigureView extends Plugin {
       if (file instanceof TFile) {
         if (this.settings.follow && file.extension === 'md') this.references.invalidate(file);
         else if (old.endsWith('.md')) this.references.forget(file);
+        pageChanged(old);
+        pageChanged(file.path);
         if (!formatOf(old) && !formatOf(file.path)) return;
       }
       if (file instanceof TFile) this.refresh(file, old);
@@ -219,7 +221,6 @@ export default class FigureView extends Plugin {
   onunload() {
     this.running = false;
     this.references = new ReferenceIndex();
-    this.consent?.close();
     for (const window of this.expanded) window.close();
     for (const surface of this.surfaces) surface.unload();
     this.renders.dispose();
@@ -230,35 +231,21 @@ export default class FigureView extends Plugin {
     const next = preferences({ ...this.settings, [key]: value });
     this.settings = next;
     if (key === 'follow' && !next.follow) this.references = new ReferenceIndex();
-    if (key === 'allowOfficePreviews') {
-      // Drop pending exports and cached Office images as soon as access is revoked.
-      if (!next.allowOfficePreviews) {
-        this.renders.dispose();
-        this.renders = new RenderSession();
+    if (key === 'follow' && next.follow) {
+      for (const output of this.surfaces) {
+        const note = this.app.vault.getAbstractFileByPath(output.sourcePath);
+        if (note instanceof TFile && note.extension === 'md') this.references.observe(note);
       }
-      this.refresh();
     }
+    if (key === 'usePageImages') this.refresh();
     await this.saveData(next);
   }
 
-  askForOffice() {
-    if (!Platform.isWin || !this.running || this.settings.allowOfficePreviews) return;
-    this.consent?.close();
-    this.consent = new OfficeConsent(this.app, chinese(this.settings), () => {
-      void this.changeSetting('allowOfficePreviews', true).catch(() => new Notice(labels(this.settings).failed));
-    });
-    this.consent.open();
-  }
-
   private async moveLinks(index: ReferenceIndex<TFile>, before: string, after: string) {
-    const { vault, metadataCache } = this.app;
+    const { vault } = this.app;
     const active = () => this.running && this.settings.follow && index === this.references;
     const exists = (note: TFile) => note.extension === 'md' && vault.getAbstractFileByPath(note.path) === note;
     if (!active()) return;
-    index.start(() => vault.getMarkdownFiles().filter(note => {
-      const sections = metadataCache.getFileCache(note)?.sections;
-      return !sections || sections.some(s => ['code', 'blockquote', 'callout', 'list'].includes(s.type));
-    }));
     let failed = false;
     for (const note of index.pending()) {
       if (!active()) return;
@@ -293,7 +280,7 @@ export default class FigureView extends Plugin {
   }
 
   choose(accept: (file: TFile) => void) {
-    new Library(this.app, labels(this.settings).choose, accept).open();
+    new PathDialog(this.app, labels(this.settings), accept).open();
   }
 
   enlarge(view: Figure, note: string) {
@@ -302,38 +289,18 @@ export default class FigureView extends Plugin {
     modal.open();
   }
 
-  editLabel(file: TFile) {
-    const ui = labels(this.settings);
-    const type = formatOf(file.path);
-    if (!Platform.isWin || type === 'drawio') return ui.external;
-    return ui.edit(type === 'pptx' ? 'PowerPoint' : 'Visio');
+  showBlock(value: string) {
+    new BlockDialog(this.app, labels(this.settings), value).open();
   }
 
-  async safeFile(file: TFile) {
-    const adapter = this.app.vault.adapter;
-    if (!(adapter instanceof FileSystemAdapter)) throw new Error('File unavailable.');
-    return resolveOriginal(adapter.getBasePath(), adapter.getFullPath(file.path), file.path);
-  }
-
-  async edit(file: TFile, useDefault = false) {
-    const type = formatOf(file.path);
-    if (!type || !this.running) return;
-    const office = !useDefault && Platform.isWin && type !== 'drawio';
-    const original = file.path;
-    const open = async () => {
-      try {
-        if (!this.running || original !== file.path || this.app.vault.getAbstractFileByPath(original) !== file) return;
-        const target = await this.safeFile(file);
-        if (!this.running || original !== file.path) return;
-        if (office) await editOriginal(target);
-        else if (await shell.openPath(target)) throw new Error('No file association.');
-      } catch { new Notice(labels(this.settings).failed); }
-    };
-    if (office && !this.settings.allowOfficePreviews) {
-      this.consent?.close();
-      this.consent = new OfficeConsent(this.app, chinese(this.settings), () => { void open(); },
-        type === 'pptx' ? 'PowerPoint' : 'Visio');
-      this.consent.open();
-    } else await open();
+  async edit(file: TFile) {
+    const { vault } = this.app;
+    const adapter = vault.adapter;
+    try {
+      if (!this.running || !(adapter instanceof FileSystemAdapter) ||
+        vault.getAbstractFileByPath(file.path) !== file) throw new Error('File unavailable.');
+      const target = editorPath(adapter.getBasePath(), adapter.getFullPath(file.path), file.path);
+      if (await shell.openPath(target)) throw new Error('No file association.');
+    } catch { new Notice(labels(this.settings).failed); }
   }
 }

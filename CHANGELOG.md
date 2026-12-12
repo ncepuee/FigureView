@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/ncepuee/FigureView/releases/tag/1.0.2) · 2026-12-12
+
+- Display native page images from a separate [Windows exporter](doc/Office-Exporter.md) that you start for trusted documents. Earlier Office automation settings no longer launch anything.
+- Match PNGs by source SHA-256 and page, reload them on vault events, and use the built-in renderer while waiting for an export.
+- Use the pencil to open the original in the system default app. Associate VSDX with Visio and PPTX with PowerPoint on Windows.
+- Use exact vault paths or **Show block** in the file menu. Copy the selected text with a keyboard shortcut. Rename tracking is limited to notes that displayed figures in the current session.
+
 ## [1.0.1](https://github.com/ncepuee/FigureView/releases/tag/1.0.1) · 2026-12-12
 
 - Start with built-in previews, including after an upgrade from 1.0.0. On Windows, enable automatic Office previews for a trusted vault or choose **Open once** to edit a single file.
