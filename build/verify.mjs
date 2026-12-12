@@ -36,9 +36,12 @@ for (const name of names) {
 }
 assert.ok(outputs.get('main.js').length < 8 * 1024 * 1024, 'Unexpected bundle size');
 assert.ok(!outputs.get('main.js').includes('sourceMappingURL=data:'));
-for (const filename of ['README.md', 'README_EN.md']) {
+for (const [filename, languageLink] of [
+	['README.md', '<a href="README_CN.md">简体中文</a>'],
+	['README_CN.md', '<a href="README.md">English</a>'],
+]) {
 	const text = await readFile(filename, 'utf8');
-	for (const token of ['assets/figureview-logo.svg', 'Agent_label%40' + version,
+	for (const token of [languageLink, 'assets/figureview-logo.svg', 'Agent_label%40' + version,
 		'github/stars/' + repo.split('github.com/')[1] + '?', '/badge/Release-' + tag + '-',
 		'Obsidian_Desktop-' + minAppVersion + '%2B', '/actions/workflows/ci.yml/badge.svg',
 		repo + '/releases/download/' + tag + '/' + archive, '/badge/License-' + pkg.license + '-']) {
