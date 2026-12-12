@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512" role="img" aria-labelledby="fv-title">
+  <title id="fv-title">FigureView</title>
+  <defs>
+    <linearGradient id="fv-violet" x1="0" y1="1" x2="0.45" y2="0">
+      <stop stop-color="#7029ed"/>
+      <stop offset="1" stop-color="#8042f5"/>
+    </linearGradient>
+    <linearGradient id="fv-blue" x1="0.35" y1="1" x2="0.65" y2="0">
+      <stop stop-color="#0669f6"/>
+      <stop offset="1" stop-color="#00aff9"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#fv-violet)" d="M7.5 79V30.5a6 6 0 0 1 6-6H59c2.1 0 3 1.5 2.1 3.4l-2.8 5.8Q57.2 36 54.6 36H21v11h19.5q2.9 0 4.2 2.6L49.4 59H37.3q-1.2 0-1.8-1.2L35 57H21v22a3 3 0 0 1-3 3h-7.5a3 3 0 0 1-3-3Z"/>
+  <path fill="url(#fv-blue)" fill-rule="evenodd" d="M36 61h14.4l4 8 15.1-32.3A12 12 0 1 1 81.9 42.35L63.6 78.5Q61.8 82 58 82h-7.7q-3.8 0-5.5-3.5Zm48.8-30.5a4.8 4.8 0 1 0-9.6 0 4.8 4.8 0 1 0 9.6 0Z"/>
+</svg>

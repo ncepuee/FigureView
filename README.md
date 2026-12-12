@@ -1,13 +1,40 @@
-# Figure View
+<h1 align="center"><img src="assets/figureview-logo.svg" alt="" width="96" height="96"><br>FigureView</h1>
 
-在 Obsidian 里看 Visio 图纸和 PowerPoint 幻灯片，点铅笔按钮就能用桌面版 Office 编辑库中的原文件。插件名为 **Figure View**，插件 ID 和代码块语言均为 **`fig-view`**。
+<p align="center"><strong>简体中文</strong> · <a href="README_EN.md">English</a></p>
+
+<p align="center">在 Obsidian 笔记里看 Visio 图纸和 PowerPoint 幻灯片。用桌面版 Office 编辑原件，保存后预览自动刷新。</p>
+
+<p align="center">
+  <a href="https://openai.com/codex/"><img alt="Codex Code Support" src="https://img.shields.io/badge/Codex-Code_Support-1d2433"></a>
+  <a href="https://openai.com/"><img alt="GPT-6.3 Astra · 1.0.0" src="https://img.shields.io/badge/GPT--6.3_Astra-Agent_label%401.0.0-6753d9"></a>
+  <a href="https://github.com/ncepuee/FigureView/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/ncepuee/FigureView?logo=github&amp;cacheSeconds=86400"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ncepuee/FigureView/releases/tag/v1.0.0"><img alt="Release v1.0.0" src="https://img.shields.io/badge/Release-v1.0.0-117a65"></a>
+  <a href="https://obsidian.md/download"><img alt="Obsidian Desktop 1.8.7+" src="https://img.shields.io/badge/Obsidian_Desktop-1.8.7%2B-7748e6?logo=obsidian&amp;logoColor=white"></a>
+  <a href="https://github.com/ncepuee/FigureView/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ncepuee/FigureView/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-176bb5"></a>
+</p>
+
+<p align="center"><a href="https://github.com/ncepuee/FigureView/releases/download/v1.0.0/fig-view-1.0.0.zip">下载安装包</a> · <a href="#安装">安装</a> · <a href="#插入和编辑">使用示例</a> · <a href="https://github.com/ncepuee/FigureView/wiki">知识库</a> · <a href="CHANGELOG.md">更新日志</a> · <a href="https://github.com/ncepuee/FigureView/issues">反馈</a></p>
+
+## 概览
+
+把同一份文件放在库里，就能在不同笔记中分别引用指定页面。插件在 Obsidian 中显示为 **Figure View**，插件 ID 和代码块语言均为 **`fig-view`**。
+
+| 源文件 | 笔记和独立标签页 | 编辑原件 |
+| --- | --- | --- |
+| Visio `.vsdx` | 按页名或页码查看图纸 | Windows 桌面版 Visio |
+| PowerPoint `.pptx` | 按页码查看静态幻灯片 | Windows 桌面版 PowerPoint |
+| draw.io `.drawio` | 内置预览，支持多页与形状库 | 使用系统关联应用 |
 
 ## 安装
 
 适用于 Obsidian 桌面版 1.8.7 及以上。Windows 原生预览需要 Windows PowerShell 和对应的 Microsoft Visio 或 PowerPoint 桌面应用。
 
 1. 如果库里启用了 Rich View 或旧版 Figure View，先停用它，避免争用文件扩展名。原来的插件目录和笔记可以保留。
-2. 将安装包里的整个 `fig-view` 文件夹复制到库的 `.obsidian/plugins/`。确认能直接看到 `.obsidian/plugins/fig-view/main.js`，同一层还有 `manifest.json` 和 `styles.css`。
+2. 下载 [fig-view-1.0.0.zip](https://github.com/ncepuee/FigureView/releases/download/v1.0.0/fig-view-1.0.0.zip)，解压后将整个 `fig-view` 文件夹复制到库的 `.obsidian/plugins/`。确认能直接看到 `.obsidian/plugins/fig-view/main.js`，同一层还有 `manifest.json` 和 `styles.css`。
 3. 重载 Obsidian，在「设置 → 第三方插件」启用 **Figure View**。
 4. 旧笔记仍用 `rich-view` 时，在「设置 → Figure View」打开「兼容旧版 rich-view 代码块」，再停用并重新启用 Figure View。这个开关默认关闭。单纯打开旧笔记不会改写正文。
 
@@ -65,9 +92,11 @@ Windows 上默认使用本机 Office 只读打开系统临时目录中的副本�
 ```sh
 npm ci
 npm run lockfile:check
+npm audit
 npm run lint
 npm test
 npm run package
+npm run verify
 ```
 
 `npm run dev` 监听源码变化。`npm run build` 执行类型检查和生产构建。`npm run package` 额外生成可直接复制的 `dist/fig-view/` 和带版本号的 ZIP。
@@ -82,6 +111,10 @@ npm run package
 | [src/slideViewer.ts](src/slideViewer.ts) | PowerPoint 原生预览、翻页、内置预览回退 |
 | [test/](test/) | 参数、代码块、查看器、Office 桥接和文件解析测试 |
 
+更多内容见 [配置与排障](https://github.com/ncepuee/FigureView/wiki)、[架构](ARCHITECTURE.md)、[贡献指南](CONTRIBUTING.md)、[安全反馈](SECURITY.md) 和 [发布清单](RELEASE-CHECKLIST.md)。
+
 ## 来源与许可
 
 本项目在 [SdKay/obsidian-rich-view](https://github.com/SdKay/obsidian-rich-view) 的 MIT 授权代码及 Figure View 1.4.0 提交版基础上独立维护。保留原作者版权声明，详见 [LICENSE](LICENSE)。
+
+仓库与 Wiki 公开可读。项目采用 MIT 许可，保留版权与许可声明后可使用、复制、修改和分发。随包提供的第三方代码遵循各自的许可，详见安装包中的 `THIRD-PARTY-NOTICES.txt`。Microsoft Office 需自行安装和授权。
