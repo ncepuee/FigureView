@@ -1,0 +1,671 @@
+/* ── Viewer frame (shared by every format) ──────────────── */
+.fig-view-frame {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 400px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--background-primary);
+    user-select: none;
+    position: relative;
+}
+
+.fig-view-frame.is-fullscreen {
+    width: 100vw;
+    height: 100vh;
+    border: none;
+    border-radius: 0;
+}
+
+.fig-view-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ── Status bar ──────────────────────────────────────────── */
+.fig-view-statusbar {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: stretch;
+    height: 28px;
+    border-top: 1px solid var(--background-modifier-border);
+    background: var(--background-secondary);
+    font-size: var(--font-ui-small);
+    color: var(--text-muted);
+}
+
+.fig-view-tabs {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.fig-view-tab {
+    flex: 0 0 auto;
+    padding: 0 10px;
+    min-width: 44px;
+    line-height: 28px;
+    color: var(--text-muted);
+    border-right: 1px solid var(--background-modifier-border);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.fig-view-tab:hover {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+}
+
+.fig-view-tab.is-active {
+    background: var(--background-primary);
+    color: var(--text-normal);
+    box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+
+.fig-view-tab:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: -2px;
+}
+
+.fig-view-status {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    align-self: center;
+    padding: 0 8px;
+    white-space: nowrap;
+    font-size: var(--font-ui-smaller);
+}
+
+.fig-view-actions {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    flex-direction: row;
+    align-items: center;
+    padding-right: 4px;
+}
+
+.fig-view-action {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 22px;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.fig-view-action .svg-icon {
+    width: 15px;
+    height: 15px;
+}
+
+.fig-view-action:hover,
+.fig-view-action.is-active {
+    color: var(--interactive-accent);
+}
+
+.fig-view-action:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: -2px;
+}
+
+.fig-view-action-divider {
+    align-self: center;
+    width: 1px;
+    height: 14px;
+    margin: 0 4px;
+    background: var(--background-modifier-border);
+}
+
+/* ── Height handle (status bar's bottom inner edge) ─────── */
+.fig-view-resize-handle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 6px;
+    cursor: ns-resize;
+    touch-action: none;
+    background:
+        linear-gradient(var(--text-faint), var(--text-faint))
+        no-repeat center / 28px 2px;
+    opacity: 0.35;
+    transition: opacity 0.12s ease;
+}
+
+.fig-view-resize-handle:hover,
+.fig-view-frame.is-resizing .fig-view-resize-handle {
+    opacity: 1;
+    background:
+        linear-gradient(var(--color-blue), var(--color-blue))
+        no-repeat center / 28px 2px;
+}
+
+/* ── Graph area ──────────────────────────────────────────── */
+.drawing-view-graph {
+    position: relative;
+    overflow: hidden;       /* the fixed clipping viewport */
+    cursor: grab;
+    flex: 1;
+    min-height: 0;
+    background: transparent;
+    /* Claim all touch gestures so the browser never steals pinch/drag for
+       native scroll or zoom — pan/zoom is handled via Pointer Events. */
+    touch-action: none;
+    /* The frame is user-select: none so toolbar clicks never select; the drawing itself can be selected (Alt+drag). */
+    user-select: text;
+}
+
+.drawing-view-graph.has-link-hover {
+    cursor: pointer;
+}
+
+.drawing-view-graph.is-grabbing {
+    cursor: grabbing;
+}
+
+/* Alt held over the drawing: a drag selects text rather than pans. */
+.drawing-view-graph.is-selecting-text {
+    cursor: text;
+}
+
+/* Inner pan layer that @maxgraph renders into; this is what gets CSS-translated.
+   It overflows graphEl freely so off-screen content stays in the DOM. */
+.drawing-view-pan {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    /* transform-origin 0 0 is required by the pan/zoom math in drawingViewer.ts.
+       The pan/zoom values are fed in as CSS custom properties from the viewer. */
+    transform-origin: 0 0;
+    transform: translate3d(var(--dw-tx, 0px), var(--dw-ty, 0px), 0) scale(var(--dw-scale, 1));
+}
+
+/* While panning, promote the pan layer to its own GPU compositor layer so that
+   transform updates composite on the GPU without triggering repaints. */
+.drawing-view-pan.is-panning {
+    will-change: transform;
+}
+
+/* @maxgraph renders its own layers inside the pan element */
+.drawing-view-graph .drawing-view-pan > div,
+.drawing-view-graph .drawing-view-pan > svg {
+    background: transparent;
+}
+
+/* Ensure @maxgraph's SVG paints content beyond its nominal box so panned-away
+   cells remain rendered (clipped only by .drawing-view-graph). */
+.drawing-view-pan svg {
+    overflow: visible;
+}
+
+/* crispEdges on straight lines prevents half-pixel diagonal blur at
+   non-integer zoom levels.  Excluded from path (used by curves/arcs)
+   so rounded shapes like curlyBracket render smoothly. */
+.drawing-view-graph svg line,
+.drawing-view-graph svg polyline,
+.drawing-view-graph line,
+.drawing-view-graph polyline {
+    shape-rendering: crispEdges;
+}
+
+/* ── Shape hover highlight ───────────────────────────────── */
+/* Lives inside panEl so it shares the diagram's CSS transform. */
+.drawing-view-highlight {
+    position: absolute;
+    left: var(--dw-hl-x, 0px);
+    top: var(--dw-hl-y, 0px);
+    width: var(--dw-hl-w, 0px);
+    height: var(--dw-hl-h, 0px);
+    border: 2px solid var(--interactive-accent);
+    border-radius: 2px;
+    pointer-events: none;
+    display: none;
+    z-index: 5;
+    box-sizing: border-box;
+}
+
+.drawing-view-highlight.is-visible {
+    display: block;
+}
+
+/* ── Magnifier (loupe) ───────────────────────────────────── */
+/* Sibling of panEl, inside graphEl — so it clips against graphEl's own
+   overflow: hidden box near the viewport edges. */
+.drawing-view-magnifier {
+    display: none;
+    position: absolute;
+    left: var(--dw-mag-x, 0px);
+    top: var(--dw-mag-y, 0px);
+    width: var(--dw-mag-size, 180px);
+    height: var(--dw-mag-size, 180px);
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    overflow: hidden;
+    border: 2px solid var(--interactive-accent);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    background: var(--background-primary);
+    pointer-events: none;
+    z-index: 8;
+}
+
+.drawing-view-magnifier.is-active {
+    display: block;
+}
+
+/* Re-scaled clone of panEl's live render, positioned so the point under the
+   cursor lands at the circle's center (transform-origin does the anchoring —
+   see applyMagnifierTransform() in drawingViewer.ts). */
+.drawing-view-magnifier-viewport {
+    position: absolute;
+    left: var(--dw-mag-vp-left, 0px);
+    top: var(--dw-mag-vp-top, 0px);
+    width: var(--dw-mag-vp-w, 100%);
+    height: var(--dw-mag-vp-h, 100%);
+    transform-origin: var(--dw-mag-origin-x, 0px) var(--dw-mag-origin-y, 0px);
+    transform: scale(var(--dw-mag-zoom, 2.5));
+}
+
+.drawing-view-graph.is-magnifying {
+    cursor: crosshair;
+}
+
+/* ── Dark theme ──────────────────────────────────────────── */
+/* Invert + hue-rotate so diagrams read naturally on dark backgrounds.
+   Applied to the clipping viewport so border/HUD/tabs are unaffected. */
+.theme-dark .drawing-view-graph {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+/* ── Link tooltip ────────────────────────────────────────── */
+.drawing-view-link-tooltip {
+    display: none;
+    position: absolute;
+    left: var(--dw-tip-x, 0px);
+    top: var(--dw-tip-y, 0px);
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--text-muted);
+    background: var(--background-secondary);
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    padding: 1px 4px 1px 5px;
+    white-space: nowrap;
+    max-width: 360px;
+    z-index: 20;
+}
+
+.drawing-view-link-tooltip.is-visible {
+    display: flex;
+}
+
+.drawing-view-tooltip-text {
+    display: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-left: 1px solid var(--background-modifier-border);
+    padding-left: 5px;
+}
+
+.drawing-view-tooltip-text.is-visible {
+    display: inline;
+}
+
+.drawing-view-tooltip-edit {
+    cursor: pointer;
+    color: var(--text-faint);
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+.drawing-view-tooltip-edit:hover {
+    color: var(--interactive-accent);
+}
+
+.drawio-link-editor-path {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller);
+}
+
+/* ── Status cards and prompts (one look for everything a block says instead of a diagram) ── */
+.drawing-view-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    /* Stay as tall as the viewer would have been, so the note does not jump. */
+    min-height: inherit;
+    box-sizing: border-box;
+    padding: 24px 16px;
+    text-align: center;
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+}
+
+.drawing-view-status-icon {
+    color: var(--text-faint);
+}
+
+.drawing-view-status.is-error .drawing-view-status-icon {
+    color: var(--text-error);
+}
+
+.drawing-view-status-icon .svg-icon {
+    width: 32px;
+    height: 32px;
+}
+
+.drawing-view-status-title {
+    font-size: var(--font-ui-medium);
+    font-weight: var(--font-semibold);
+    color: var(--text-normal);
+}
+
+.drawing-view-status-title.is-error {
+    color: var(--text-error);
+}
+
+.drawing-view-status-detail {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-small);
+    color: var(--text-muted);
+}
+
+.drawing-view-status-hint {
+    font-size: var(--font-ui-small);
+    color: var(--text-faint);
+}
+
+.drawing-view-status .drawing-view-action {
+    margin-top: 8px;
+}
+
+/* The button every prompt uses. */
+.drawing-view-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 24px;
+    border-radius: var(--radius-m);
+    background: var(--interactive-accent);
+    color: var(--text-on-accent);
+    font-size: var(--font-ui-medium);
+    font-weight: var(--font-semibold);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+}
+
+.drawing-view-action:hover {
+    background: var(--interactive-accent-hover);
+    color: var(--text-on-accent);
+}
+
+.drawing-view-action:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 1px;
+}
+
+.drawing-view-action.is-small {
+    padding: 2px 10px;
+    font-size: var(--font-ui-small);
+    font-weight: var(--font-normal);
+}
+
+.drawing-view-action.is-quiet {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--background-modifier-border);
+}
+
+.drawing-view-action.is-quiet:hover {
+    background: transparent;
+    color: var(--text-normal);
+    border-color: var(--interactive-accent);
+}
+
+/* The same message as a strip over the drawing, when the drawing itself still shows (missing shape libraries). */
+.drawing-view-libs-banner {
+    display: none;
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--background-primary);
+    border: 1px solid var(--background-modifier-border);
+    border-left: 4px solid var(--interactive-accent);
+    border-radius: var(--radius-s);
+    z-index: 15;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+.drawing-view-libs-banner.is-visible {
+    display: flex;
+}
+
+.drawing-view-libs-banner-msg {
+    flex: 1;
+    min-width: 0;
+}
+
+.drawing-view-libs-banner .drawing-view-status-title {
+    font-size: var(--font-ui-small);
+}
+
+.drawing-view-libs-banner .drawing-view-status-title,
+.drawing-view-libs-banner .drawing-view-status-hint {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.drawing-view-libs-banner-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* ── Slide viewer (paginated documents) ─────────────────── */
+.slide-view-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    background: var(--background-secondary);
+    padding: 8px;
+    box-sizing: border-box;
+    /* The frame is user-select: none so toolbar clicks never select; slide text can be selected and copied. */
+    user-select: text;
+}
+
+.fig-view-frame .slide-view-stage:has(> .fig-view-slide) {
+    display: flex;
+}
+
+.fig-view-frame .slide-view-stage > img.fig-view-slide {
+    display: block;
+    flex: none;
+    margin: auto;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+}
+
+.slide-view-stage > div {
+    flex: none;
+}
+
+/* ── Settings: Shape Libraries section ───────────────────── */
+/* The declarative settings API renders this into a .setting-item row,
+   whose base layout is a two-column flex (name/desc | control) — override
+   it back to a plain block so the header/list stack normally instead of
+   competing for a flex row's single line. */
+.drawio-libs-setting-block {
+    display: block;
+}
+
+.drawio-libs-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 12px 0 6px;
+    font-weight: var(--font-semibold);
+    color: var(--text-normal);
+}
+
+.drawio-libs-controls {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.drawio-libs-list {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-s);
+    padding: 4px 0;
+}
+
+.drawio-libs-category {
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    padding: 4px 10px 2px;
+    font-weight: var(--font-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.drawio-lib-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 10px;
+    font-size: var(--font-ui-small);
+}
+
+.drawio-lib-row:hover {
+    background: var(--background-modifier-hover);
+}
+
+.drawio-lib-name {
+    flex: 1;
+    color: var(--text-normal);
+}
+
+.drawio-lib-file {
+    color: var(--text-faint);
+    font-size: var(--font-ui-smaller);
+}
+
+.drawio-lib-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: var(--radius-s);
+    background: var(--background-modifier-border);
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.drawio-lib-badge.is-downloaded {
+    background: color-mix(in srgb, var(--color-green) 20%, transparent);
+    color: var(--color-green);
+}
+
+/* ── Visio (.vsdx) SVG renderer ──────────────────────────── */
+.drawing-view-visio-svg {
+    display: block;
+}
+
+.drawing-view-visio-text {
+    pointer-events: none;
+}
+
+/* ── File view (a file opened in its own tab) ───────────── */
+.fig-view-file.view-content {
+    padding: 0;
+    overflow: hidden;
+}
+
+.fig-view-file.fig-view-frame {
+    height: 100%;
+    border: none;
+    border-radius: 0;
+}
+
+/* A frame that follows its content leaves the bottom edge free: Obsidian's own status bar floats over the corner there.
+   Not in fullscreen, where the frame fills the screen. The amount is set by ViewerFrame.followContent (BOTTOM_RESERVE). */
+.fig-view-file.fig-view-frame:not(.is-fullscreen) {
+    height: calc(100% - var(--fig-view-bottom-reserve, 0px));
+}
+
+.fig-view-setting-warning {
+    margin-top: var(--size-4-1);
+    color: var(--text-warning);
+}
+
+/* ── Search marks (Rich Search hits), contract 5.9 / 5.10 ── */
+/* Lives inside the pan layer so it shares the diagram's transform. The class is repeated to
+   outrank theme rules without !important. */
+.drawing-view-pan .drawing-view-search-mark.drawing-view-search-mark {
+    position: absolute;
+    left: var(--dw-hl-x, 0px);
+    top: var(--dw-hl-y, 0px);
+    width: var(--dw-hl-w, 0px);
+    height: var(--dw-hl-h, 0px);
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 6;
+    /* The mark sits on top of the shape, so it is multiplied with what is below: the colour shows
+       at full strength and the text stays readable. */
+    mix-blend-mode: multiply;
+    background-color: color-mix(in srgb, var(--rs-match-bg, #ccff00) 45%, transparent);
+    border-radius: 2px;
+}
+
+.drawing-view-pan .drawing-view-search-mark.drawing-view-search-mark.is-opened {
+    z-index: 7;
+    background-color: var(--rs-match-bg, #ccff00);
+    color: var(--rs-match-fg, #000000);
+    box-shadow: 0 0 0 1px var(--rs-match-fg, #000000);
+}
+
+/* The diagram is inverted in dark mode; invert the mark back so the user's colour shows as chosen. */
+.theme-dark .drawing-view-pan .drawing-view-search-mark.drawing-view-search-mark {
+    filter: invert(1) hue-rotate(180deg);
+}
+
+/* Keyword marks inside a slide text box: positioned in the box's own coordinates. */
+.slide-view-keyword-mark {
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 2;
+}

@@ -1,0 +1,47 @@
+{
+  "name": "fig-view",
+  "version": "1.5.0",
+  "description": "Preview Visio, PowerPoint and draw.io files in Obsidian. Edit the original diagrams and slides with Microsoft Office on Windows.",
+  "repository": { "type": "git", "url": "https://github.com/ncepuee/FigureView.git" },
+  "main": "main.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc -noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "lockfile:normalize": "node lockfile-normalize.mjs",
+    "lockfile:check": "node lockfile-normalize.mjs --check",
+    "package": "npm run build && node build/package.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "visio",
+    "powerpoint",
+    "drawio"
+  ],
+  "license": "MIT",
+  "author": "ncepuee",
+  "dependencies": {
+    "@aiden0z/pptx-renderer": "^1.3.0",
+    "@maxgraph/core": "^0.23.0",
+    "emf-converter": "^4.25.2",
+    "fflate": "^0.8.3",
+    "pako": "^2.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.4",
+    "@types/node": "^22.15.17",
+    "@types/pako": "^2.0.3",
+    "esbuild": "0.25.5",
+    "eslint": "^9.39.4",
+    "eslint-plugin-obsidianmd": "^0.4.2",
+    "globals": "^17.6.0",
+    "jiti": "^2.6.1",
+    "jsdom": "^30.0.1",
+    "obsidian": "latest",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.59.1",
+    "vitest": "^4.1.11"
+  }
+}
