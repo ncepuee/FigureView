@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
         node: [24]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,6 +41,9 @@ jobs:
         run: npm run package
       - name: Verify metadata, ZIP, tag and checksums
         run: npm run verify
+      - name: Test the install ZIP in Obsidian Desktop 1.15.1 on macOS
+        if: runner.os == 'macOS'
+        run: bash tests/desktop/macos.sh
       - name: Keep release assets from the tagged commit
         if: github.ref_type == 'tag' && matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

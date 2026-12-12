@@ -6,7 +6,7 @@
 - [ ] Run [the local build and tests](CONTRIBUTING.md) on Node.js 24. Review the lockfile, output and staged file list. Exclude personal paths, vaults, test documents and credentials.
 - [ ] On Windows, open synthetic two-page VSDX and PPTX files in a disposable Obsidian vault. Test named and numbered pages in notes and file tabs, pinning, renaming, the Office pencil, saving and refreshing both views.
 - [ ] Disable Office previews. Check local rendering, a draw.io file and invalid input. Review the English and Chinese interfaces.
-- [ ] Confirm Windows and Ubuntu CI are green on the reviewed commit. Check that the tag resolves to the same commit.
+- [ ] Confirm Windows, Ubuntu and both macOS CI jobs are green on the reviewed commit. Check that the tag resolves to the same commit.
 
 ## Publish
 
