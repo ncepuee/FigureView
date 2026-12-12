@@ -1,0 +1,5 @@
+/.github/workflows/ @ncepuee
+/tools/ @ncepuee
+/src/windows.ts @ncepuee
+/src/automation.ps1 @ncepuee
+/manifest.json @ncepuee

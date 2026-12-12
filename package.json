@@ -1,0 +1,33 @@
+{
+  "name": "fig-view",
+  "version": "1.0.0",
+  "description": "A desktop figure viewer for Obsidian with local Visio and PowerPoint integration.",
+  "private": true,
+  "author": "ncepuee",
+  "license": "MIT",
+  "repository": "https://github.com/ncepuee/FigureView.git",
+  "scripts": {
+    "dev": "node tools/compile.mjs watch",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --environment jsdom --maxWorkers 3",
+    "build": "npm run typecheck && node tools/compile.mjs",
+    "package": "npm run build && node tools/distribute.mjs",
+    "verify": "node tools/validate.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.3",
+    "esbuild": "0.25.5",
+    "eslint": "9.39.5",
+    "eslint-plugin-obsidianmd": "0.6.0",
+    "fflate": "0.8.3",
+    "jsdom": "30.0.1",
+    "obsidian": "1.16.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "eslint-plugin-n": { "minimatch": "11.0.12" }
+  }
+}

@@ -1,0 +1,26 @@
+name: 问题反馈
+description: 记录能复现的预览、编辑、安装或刷新问题
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "请先查看[排障指南](https://github.com/ncepuee/FigureView/blob/main/doc/Troubleshooting.md)。请勿附上私密文档或本机路径。"
+  - type: input
+    id: environment
+    attributes:
+      label: 操作系统、Obsidian、Figure View 和 Office 版本
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 包括文件类型、预览模式和脱敏后的最小代码块。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果与实际结果
+    validations:
+      required: true

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.checks/
+main.js
+*.map
+*.log
+.env*
+data.json
+.DS_Store
+.smoke/

@@ -1,0 +1,147 @@
+.fv {
+  --fv-round: var(--radius-m, 8px);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-normal);
+  background-color: var(--background-primary);
+  font-size: var(--font-ui-small);
+  line-height: 1.3;
+  user-select: none;
+  container-type: inline-size;
+}
+.fv-block {
+  height: var(--fv-height);
+  margin-block: .7em;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--fv-round);
+}
+.fv-tab, .fv-modal, .workspace-leaf-content[data-type="fig-view-document"] .view-content {
+  height: 100%;
+  padding: 0;
+}
+.fv-heading, .fv-controls {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  align-items: center;
+  padding: 5px 8px;
+  background: var(--background-primary);
+}
+.fv-heading { border-bottom: 1px solid var(--background-modifier-border); }
+.fv-controls { border-top: 1px solid var(--background-modifier-border); }
+.fv-title, .fv-status {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  padding-inline: 4px;
+}
+.fv-title { font-weight: 550; }
+.fv-status { color: var(--text-muted); font-size: var(--font-ui-smaller); padding-inline-start: 10px; }
+.fv button.fv-button {
+  color: var(--text-muted);
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  border: 0;
+  border-radius: var(--radius-s);
+  min-width: 26px;
+  height: 26px;
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+}
+.fv .fv-button svg { width: 16px; height: 16px; }
+.fv button.fv-edit { background: var(--interactive-accent); color: var(--text-on-accent); padding-inline: 8px; }
+.fv button.fv-button:hover:not(:disabled) { background: var(--background-modifier-hover); color: var(--text-normal); }
+.fv button.fv-edit:hover:not(:disabled) { background: var(--interactive-accent-hover); color: var(--text-on-accent); }
+.fv button.fv-button:disabled { opacity: .32; cursor: default; }
+.fv .fv-pages, .fv button.fv-percent { font-variant-numeric: tabular-nums; font-size: var(--font-ui-smaller); }
+.fv button.fv-percent { min-width: 44px; }
+.fv .fv-pages {
+  min-width: 52px;
+  max-width: min(36%, 260px);
+  height: 26px;
+  padding-block: 0;
+  padding-inline: 7px 22px;
+  text-overflow: ellipsis;
+}
+.fv-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #fff;
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.fv-stage:active { cursor: grabbing; }
+.fv .fv-stage:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+.fv .fv-stage img.fv-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  transform: translate(var(--fv-x), var(--fv-y)) scale(var(--fv-scale));
+  transform-origin: center;
+}
+.fv-message {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  text-align: center;
+  padding: 6px 16px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.fv-message.fv-quiet, .fv img.fv-image:not([src]) { display: none; }
+.fv-grip {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 6px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.fv-grip::before {
+  content: "";
+  display: block;
+  margin: 2px auto;
+  background: var(--background-modifier-border-hover);
+  width: 38px;
+  height: 2px;
+  border-radius: 3px;
+}
+.fv-grip:hover::before { background: var(--interactive-accent); }
+.modal.fv-dialog {
+  width: 96vw;
+  max-width: 96vw;
+  height: 94vh;
+  max-height: 94vh;
+  padding: 0;
+}
+.modal.fv-dialog .modal-content { flex: 1; margin: 0; overflow: hidden; }
+.modal.fv-dialog .fv-heading { padding-inline-end: 46px; }
+@container (max-width: 360px) {
+  .fv-heading, .fv-controls { padding-inline: 3px; gap: 0; }
+  .fv-status { font-size: 10px; padding-inline: 4px; }
+  .fv button.fv-button { min-width: 22px; }
+}
