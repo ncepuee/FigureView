@@ -59,14 +59,16 @@ module.exports = class DesktopCheck extends Plugin {
     const area=await until('selected snippet',()=>document.querySelector('textarea.fv-snippet'));
     assert.ok(area.readOnly && area.value.includes('file=Plan.vsdx'));
     assert.equal(area.selectionEnd-area.selectionStart,area.value.length);
-    area.closest('.modal').querySelector('.modal-close-button').click();
+    area.closest('.modal').querySelector('.fv-dismiss').click();
+    await until('dismissed block',()=>!area.isConnected);
     checks.push('Displayed the selected code block for manual copying');
     find(drawing).querySelector('button[title="Change file"]').click();
     const pathBox=await until('input',()=>document.querySelector('input.fv-path'));
     pathBox.value='../Bad.pptx';
     pathBox.form.requestSubmit();
     assert.ok(pathBox.isConnected);
-    pathBox.closest('.modal').querySelector('.modal-close-button').click();
+    pathBox.form.querySelector('.fv-dismiss').click();
+    await until('cancelled path',()=>!pathBox.isConnected);
     checks.push('Rejected an invalid path in the targeted attachment dialog');
     for (const [name,label] of [[slide,'Slide 2'],[drawing,'Page 2']]) {
       const block = find(name);

@@ -11,7 +11,9 @@ export class PathDialog extends Modal {
     this.contentEl.createEl('p', { text: this.ui.path });
     const form = this.contentEl.createEl('form');
     const input = form.createEl('input', { cls: 'fv-path', attr: { type: 'text', 'aria-label': this.ui.choose } });
-    form.createEl('button', { text: this.ui.confirm, cls: 'mod-cta', attr: { type: 'submit' } });
+    const actions = form.createDiv({ cls: 'fv-dialog-actions' });
+    actions.createEl('button', { text: this.ui.cancel, cls: 'fv-dismiss', attr: { type: 'button' } }).onclick = () => this.close();
+    actions.createEl('button', { text: this.ui.confirm, cls: 'mod-cta', attr: { type: 'submit' } });
     form.onsubmit = event => {
       event.preventDefault();
       const path = input.value.trim().replaceAll('\\', '/');
@@ -33,6 +35,8 @@ export class BlockDialog extends Modal {
     const area = this.contentEl.createEl('textarea', { cls: 'fv-snippet', attr: { 'aria-label': this.ui.copy } });
     area.readOnly = true;
     area.value = this.value;
+    const actions = this.contentEl.createDiv({ cls: 'fv-dialog-actions' });
+    actions.createEl('button', { text: this.ui.close, cls: 'fv-dismiss' }).onclick = () => this.close();
     area.focus();
     area.select();
   }

@@ -24,6 +24,8 @@ export function labels(p: Preferences) {
     copy: zh ? '显示代码块' : 'Show block',
     hint: zh ? '按 Ctrl+C 或 ⌘C 复制选中的代码块。' : 'Press Ctrl+C or ⌘C to copy the selected block.',
     path: zh ? '输入库内文件路径，例如 Figures/组会.pptx。也可在文件列表中右键文件，选择「显示代码块」。' : 'Enter a vault path such as Figures/Overview.pptx. You can also right-click a file and choose Show block.',
+    cancel: zh ? '取消' : 'Cancel',
+    close: zh ? '关闭' : 'Close',
     confirm: zh ? '确定' : 'Use file',
     resize: zh ? '拖动调整高度' : 'Drag to resize',
     opening: zh ? '正在读取文件…' : 'Reading file…',
