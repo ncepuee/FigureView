@@ -391,7 +391,7 @@ function preprocessXml(xml: string): string {
 		if (style.includes('shape=waypoint')) {
 			const sizeMatch = style.match(/\bsize=(\d+(?:\.\d+)?)/);
 			const dotSize = sizeMatch ? parseFloat(sizeMatch[1]!) : 6;
-			cell.setAttribute('style', `ellipse;fillColor=#000000;strokeColor=none;`);
+			style = 'ellipse;fillColor=#000000;strokeColor=none;';
 
 			// Shrink geometry to the dot size, keeping the same centre point
 			// so edge routing is unaffected.
@@ -406,7 +406,6 @@ function preprocessXml(xml: string): string {
 				geo.setAttribute('x', String(x + (w - dotSize) / 2));
 				geo.setAttribute('y', String(y + (h - dotSize) / 2));
 			}
-			continue; // style already replaced, skip setAttribute below
 		}
 
 		cell.setAttribute('style', style);
