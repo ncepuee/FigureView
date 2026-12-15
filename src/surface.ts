@@ -28,6 +28,7 @@ export class Surface extends MarkdownRenderChild {
   private readonly editButton: HTMLButtonElement;
   private readonly view: Figure;
   private loaded?: OpenFigure;
+  private releaseSource?: (invalidate?: boolean) => void;
   private file?: TFile;
   private generation = 0;
   private url?: string;
@@ -80,8 +81,9 @@ export class Surface extends MarkdownRenderChild {
     }
     this.button(head, 'refresh-cw', this.ui.refresh, () => {
       if (this.loaded && this.loaded.format !== 'drawio') {
-        this.plugin.renders.invalidate(previewPath(this.loaded, this.view.index));
+        this.plugin.renders.discardSnapshot(previewPath(this.loaded, this.view.index));
       }
+      if (this.loaded) this.dropSource(true);
       void this.read();
     });
     this.button(head, 'file-code', this.ui.copy, () => {
@@ -249,7 +251,7 @@ export class Surface extends MarkdownRenderChild {
           if (this.viewport !== observer || this.nearby) return;
           this.generation++;
           this.needsRead = true;
-          this.loaded = undefined;
+          this.dropSource();
           this.expectedImage = undefined;
           this.clearUrl();
           this.status.empty();
@@ -291,7 +293,14 @@ export class Surface extends MarkdownRenderChild {
       (this.file || !file.path.endsWith('/' + this.view.file))) return;
     if (this.file && (!file || (file === this.file && priorPath))) this.view.file = this.file.path;
     this.generation++;
+    this.dropSource(true);
     this.scheduleRead(320);
+  }
+
+  private dropSource(invalidate = false) {
+    this.releaseSource?.(invalidate);
+    this.releaseSource = undefined;
+    this.loaded = undefined;
   }
 
   private clearUrl() {
@@ -309,7 +318,7 @@ export class Surface extends MarkdownRenderChild {
     this.generation++;
     this.root.win.clearTimeout(this.timer);
     this.clearUrl();
-    this.loaded = undefined;
+    this.dropSource();
     this.root.remove();
   }
 
@@ -325,7 +334,7 @@ export class Surface extends MarkdownRenderChild {
     this.message(this.ui.opening);
     const file = this.file = this.plugin.lookup(this.view.file, this.note);
     const format = file && formatOf(file.path);
-    this.loaded = undefined;
+    this.dropSource();
     this.pages.empty();
     this.status.empty();
     this.title.disabled = this.editButton.disabled = this.revealButton.disabled = !file || !format;
@@ -351,6 +360,7 @@ export class Surface extends MarkdownRenderChild {
     try {
       const provider = format === 'drawio' ? undefined : this.plugin.automatic;
       const path = file.path;
+      let doc: OpenFigure;
       if (provider) {
         try { await provider.check(file); }
         catch {
@@ -362,18 +372,24 @@ export class Surface extends MarkdownRenderChild {
           return;
         }
         if (ticket !== this.generation || file.path !== path) return;
+        const buffer = await this.app.vault.readBinary(file);
+        if (ticket !== this.generation) return;
+        doc = inspectFile(format, Buffer.from(buffer));
+        provider.sources.set(doc, file);
+      } else {
+        const source = this.plugin.renders.openSource(file, format, () => this.app.vault.readBinary(file));
+        this.releaseSource = source.release;
+        doc = await source.result;
+        if (ticket !== this.generation) return;
       }
-      const buffer = await this.app.vault.readBinary(file);
-      if (ticket !== this.generation) return;
-      const doc = this.loaded = inspectFile(format, Buffer.from(buffer));
-      provider?.sources.set(doc, file);
+      this.loaded = doc;
       const page = selectPage(doc.pages.map(p => p.label), this.view);
       doc.pages.forEach((p, i) => {
         this.pages.createEl('option', { text: format === 'pptx' ? (i + 1) + ' / ' + doc.pages.length : p.label });
       });
       this.turn(page);
     } catch {
-      if (ticket === this.generation) { this.clearUrl(); this.message(this.ui.invalid); }
+      if (ticket === this.generation) { this.dropSource(); this.clearUrl(); this.message(this.ui.invalid); }
     }
   }
 

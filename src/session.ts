@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { OpenFigure } from './container';
+import { inspectFile, type OpenFigure } from './container';
 import { localPreview } from './vector';
 
 type Render = (file: OpenFigure, index: number) => Promise<Buffer>;
 interface Result { image: Buffer; kind: 'native' | 'local' | 'fallback' }
 type Needed = () => boolean;
 interface Job { result: Promise<Buffer>; viewers: Map<Needed, OpenFigure> }
+interface Source { path: string; stat: { mtime: number; size: number } }
+interface DocumentRead { version: string; result: Promise<OpenFigure>; readers: number }
 class StaleRequest extends Error {}
 const digests = new WeakMap<OpenFigure, string>();
 export const previewRoot = 'FigureView Previews/';
@@ -40,12 +42,46 @@ export function checkImage(data: Buffer): void {
 // Multiple panes share the same vault read. Discard outdated results on a file event.
 export class RenderSession {
   private chain = Promise.resolve();
+  private documents = new Map<Source, DocumentRead>();
   private jobs = new Map<string, Job>();
   private snapshots = new Map<string, Buffer>();
   private usage = 0;
   private closed = false;
 
   constructor(private readonly readImage: Render, private readonly capacity = 64 * 1024 * 1024) {}
+
+  // Share one archive per live vault file, including the first asynchronous read.
+  // The last viewer releases it independently of the page image cache.
+  openSource(file: Source, format: OpenFigure['format'], read: () => Promise<ArrayBuffer>) {
+    if (this.closed) throw new Error('Session ended.');
+    const revision = () => [file.path, file.stat.mtime, file.stat.size].join('\n');
+    const version = revision();
+    let entry = this.documents.get(file);
+    if (entry?.version !== version) {
+      const result: Promise<OpenFigure> = read().then(bytes => {
+        if (this.documents.get(file)?.result !== result || revision() !== version) {
+          throw new StaleRequest('Source changed.');
+        }
+        return inspectFile(format, Buffer.from(bytes));
+      }).catch(error => {
+        if (this.documents.get(file)?.result === result) this.documents.delete(file);
+        throw error;
+      });
+      entry = { version, result, readers: 0 };
+      this.documents.set(file, entry);
+    }
+    entry.readers++;
+    let released = false;
+    return {
+      result: entry.result,
+      release: (invalidate = false) => {
+        if (released) return;
+        released = true;
+        entry.readers--;
+        if ((invalidate || !entry.readers) && this.documents.get(file) === entry) this.documents.delete(file);
+      }
+    };
+  }
 
   private cached(file: OpenFigure, index: number, needed: Needed): Promise<Buffer> {
     const key = previewPath(file, index);
@@ -87,10 +123,15 @@ export class RenderSession {
     return request;
   }
 
-  invalidate(path: string) {
+  // Refreshing one viewer must not cancel a page still needed in another pane.
+  discardSnapshot(path: string) {
     const previous = this.snapshots.get(path);
     if (previous) this.usage -= previous.length;
     this.snapshots.delete(path);
+  }
+
+  invalidate(path: string) {
+    this.discardSnapshot(path);
     this.jobs.delete(path);
   }
 
@@ -117,6 +158,7 @@ export class RenderSession {
   }
 
   clear() {
+    this.documents.clear();
     this.jobs.clear();
     this.clearSnapshots();
   }
