@@ -1,6 +1,6 @@
 {
   "name": "fig-view",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "A desktop figure viewer for Obsidian with local Visio and PowerPoint integration.",
   "private": true,
   "author": "ncepuee",

@@ -20,6 +20,73 @@
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--fv-round);
 }
+.fv-group {
+  --fv-gap: var(--size-4-3, 12px);
+  width: 100%;
+  min-width: 0;
+  margin-block: .7em;
+}
+.fv-group-grid {
+  display: grid;
+  gap: var(--fv-gap);
+  /* Fit the requested number of panels, wrapping when their controls would be crowded. */
+  --fv-cell: calc((100% + var(--fv-gap)) / var(--fv-columns, 2) - var(--fv-gap));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(264px, var(--fv-cell))), 1fr));
+}
+.fv-subfigure { min-width: 0; }
+.fv-subfigure .fv-block { margin-block: 0; }
+.fv-group-footer {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: start;
+  margin-block-start: var(--size-4-1, 4px);
+}
+.fv-group-footer button {
+  grid-row: 1;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.fv-group-footer .fv-caption-empty { grid-column: 1; }
+.fv-group-footer .fv-add-subfigure { grid-column: 3; }
+.fv-group-footer .fv-caption-text {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: center;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: 4px;
+  color: var(--text-normal);
+  line-height: 1.5;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+.fv-caption-text [role="button"] {
+  cursor: pointer;
+  border-radius: var(--radius-s);
+}
+.fv-caption-text [role="button"]:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+.fv-group-footer button:hover, .fv-caption-text [role="button"]:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-accent);
+}
+@media print {
+  .fv-group-footer button { display: none; }
+  .fv-group-footer .fv-caption-text { grid-column: 1 / -1; }
+  .fv-group { break-inside: avoid; }
+}
 .fv-tab, .fv-modal, .workspace-leaf-content[data-type="fig-view-document"] .view-content {
   height: 100%;
   padding: 0;
@@ -30,11 +97,13 @@
   gap: 3px;
   align-items: center;
   padding: 5px 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
   background: var(--background-primary);
 }
 .fv-heading { border-bottom: 1px solid var(--background-modifier-border); }
 .fv-controls { border-top: 1px solid var(--background-modifier-border); }
-.fv-title, .fv-status {
+.fv button.fv-title, .fv-status {
   min-width: 0;
   flex: 1;
   white-space: nowrap;
@@ -42,7 +111,44 @@
   overflow: hidden;
   padding-inline: 4px;
 }
-.fv-title { font-weight: 550; }
+.fv button.fv-title, .fv .fv-caption {
+  display: block;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font: inherit;
+}
+.fv button.fv-title {
+  min-width: 5em;
+  height: 26px;
+  font-weight: 550;
+  text-align: start;
+}
+.fv .fv-caption {
+  flex: none;
+  width: 100%;
+  height: auto;
+  max-height: min(6em, 28%);
+  padding: 5px 12px 9px;
+  border-radius: 0;
+  border-top: 1px solid var(--background-modifier-border);
+  text-align: center;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  unicode-bidi: plaintext;
+}
+.fv button.fv-title:not(:disabled), .fv button.fv-caption { cursor: pointer; }
+.fv button.fv-title:hover:not(:disabled), .fv button.fv-caption:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-accent);
+}
+.fv button:focus-visible, .fv-group-footer button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
 .fv-status { color: var(--text-muted); font-size: var(--font-ui-smaller); padding-inline-start: 10px; }
 .fv button.fv-button {
   color: var(--text-muted);
@@ -140,11 +246,17 @@
 }
 .modal.fv-dialog .modal-content { flex: 1; margin: 0; overflow: hidden; }
 .modal.fv-dialog .fv-heading { padding-inline-end: 46px; }
-@container (max-width: 360px) {
+@container (max-width: 390px) {
   .fv-heading, .fv-controls { padding-inline: 3px; gap: 0; }
   .fv-status { font-size: 10px; padding-inline: 4px; }
   .fv button.fv-button { min-width: 22px; }
 }
+@container (max-width: 300px) {
+  .fv button.fv-title { min-width: 3em; }
+  .fv .fv-heading button.fv-button { width: 20px; min-width: 20px; }
+  .fv button.fv-edit { padding-inline: 3px; }
+}
 .fv-dialog-actions { display: flex; justify-content: flex-end; gap: var(--size-4-2); margin-block-start: var(--size-4-3); }
 .fv-path { display: block; width: 100%; margin-block-end: var(--size-4-3); }
+.fv-caption-preview { line-height: 1.55; overflow-wrap: anywhere; color: var(--text-normal); }
 .fv-snippet { width: 100%; min-height: 8em; resize: vertical; font-family: var(--font-monospace); }
