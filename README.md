@@ -25,7 +25,7 @@
 
 Embed one editable file in several notes, with a different page and view in each. The built-in renderer works offline on Windows, macOS and Linux. It needs no Office installation and creates no preview files.
 
-![Two draw.io panels in Obsidian with editable labels and a shared caption](assets/figureview-1.1.0.png)
+![FigureView in Obsidian showing a park walking route beside a morning schedule, with one caption for both draw.io files](assets/park-walk.png)
 
 | Source | Page selection | The pencil opens |
 | --- | --- | --- |
@@ -59,16 +59,16 @@ During a connection, FigureView ignores saved page images. If the helper cannot 
 
 Save a file in the vault. In a note, run **Figure View → Insert a diagram or slide** and enter its vault-relative path. You can also right-click an attachment, choose **Show block**, press Ctrl+C or Cmd+C and paste the selection into your note. Move the cursor outside the block or open Reading view.
 
-To show the third slide of a presentation, adjust the path in this example.
+To show the third slide of a park outing plan, replace the example path with the path to your presentation.
 
 ```fig-view
-file=Figures/Research update.pptx|page-index=3|height=420
+file=Figures/Park visit.pptx|page-index=3|height=420
 ```
 
-Select a named Visio page and add a caption to this embed.
+To show the meeting point on a Visio map, enter the exact page name and add a caption.
 
 ```fig-view
-file=Figures/Power system.vsdx|page=Control loop|height=500|caption=Figure 2. Voltage control loop
+file=Figures/Park map.vsdx|page=North gate|height=500|caption=Fig. 2. Meeting point at the north gate
 ```
 
 - **Browse** with the page selector or arrows. Click a supported file in the file explorer to open a full tab.
@@ -82,18 +82,22 @@ file=Figures/Power system.vsdx|page=Control loop|height=500|caption=Figure 2. Vo
 
 When the drawing already contains panel labels, click **Edit caption** and enter the figure number and title. Use **Insert panel label** for each description. Review the full caption before saving.
 
-> Fig. 6. Frequency response. (a) Magnitude. (b) Phase.
+> Fig. 3. Picnic spots. (a) By the pond. (b) On the lawn.
 
 ### Separate panels with a shared caption
 
-Click **Add subfigure** on the first figure and enter the second file's vault path. The original caption becomes the group title. Click **(a)** or **(b)** to enter descriptions without letters. The complete caption appears below the group. Click any part to edit it. You supply the figure number.
+To try the layout shown above, save two draw.io files as `Route.drawio` and `Schedule.drawio` in your vault’s `Figures` folder. Embed the route first and give it the caption `Fig. 1. A walk in the park`. Click **Add subfigure** and enter `Figures/Schedule.drawio`.
+
+The first caption becomes the group title. Click **(a)** and **(b)** to enter `Walking route` and `Morning schedule` without the labels. You can edit each part of the caption below the group or paste this block into your note.
 
 ```fig-view
-file=Figures/Response.vsdx|page-index=1|caption=Magnitude
-file=Figures/Response.vsdx|page-index=2|caption=Phase
-group-caption=Fig. 6. Frequency response
+file=Figures/Route.drawio|page-index=1|caption=Walking route
+file=Figures/Schedule.drawio|page-index=1|caption=Morning schedule
+group-caption=Fig. 1. A walk in the park
 columns=2
 ```
+
+> Fig. 1. A walk in the park. (a) Walking route. (b) Morning schedule.
 
 ## Block options
 
@@ -101,14 +105,14 @@ For a single figure, use a pipe or line break between fields. In a group, put ea
 
 | Field | Example | Meaning |
 | --- | --- | --- |
-| `file` | `Figures/Layout.vsdx` | Full vault-relative path for reliable path tracking. |
+| `file` | `Figures/Park map.vsdx` | Full vault-relative path for reliable path tracking. |
 | `page-index` | `2` | Page or slide number, starting at 1. |
-| `page` | `Overview` | An exact page name takes precedence over the number. |
-| `caption` | `Figure 2. Voltage control loop` | Single line, up to 300 characters per embed. Use `%7C` for a literal pipe and `%25` for a percent sign. |
+| `page` | `North gate` | An exact page name takes precedence over the number. |
+| `caption` | `Fig. 2. Meeting point at the north gate` | Single line, up to 300 characters per embed. Use `%7C` for a literal pipe and `%25` for a percent sign. |
 | `height` | `420` | Embed height from 150 to 1800 pixels. |
 | `zoom` and `offset` | `125` and `10,-20` | Zoom percentage and horizontal, vertical offsets in pixels. |
 | `render` | `builtin` | `auto` prefers an available Office preview. `builtin` always uses built-in rendering. `native` flags a fallback when Office previews are enabled. |
-| `group-caption` | `Fig. 6. Frequency response` | Shared title. Each `caption` describes a panel. Automatic letters and punctuation appear only in the rendered caption. |
+| `group-caption` | `Fig. 1. A walk in the park` | Shared title. Each `caption` describes a panel. Automatic letters and punctuation appear only in the rendered caption. |
 | `columns` | `2` | Groups support 2–26 panels. Choose 1–4 columns, with two by default. Narrow panes wrap automatically. |
 
 ## Privacy and compatibility
