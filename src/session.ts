@@ -4,6 +4,9 @@ import { localPreview } from './vector';
 
 type Render = (file: OpenFigure, index: number) => Promise<Buffer>;
 interface Result { image: Buffer; kind: 'native' | 'local' | 'fallback' }
+type Needed = () => boolean;
+interface Job { result: Promise<Buffer>; viewers: Map<Needed, OpenFigure> }
+class StaleRequest extends Error {}
 const digests = new WeakMap<OpenFigure, string>();
 export const previewRoot = 'FigureView Previews/';
 export const maxImage = 48 * 1024 * 1024;
@@ -37,14 +40,14 @@ export function checkImage(data: Buffer): void {
 // Multiple panes share the same vault read. Discard outdated results on a file event.
 export class RenderSession {
   private chain = Promise.resolve();
-  private jobs = new Map<string, Promise<Buffer>>();
+  private jobs = new Map<string, Job>();
   private snapshots = new Map<string, Buffer>();
   private usage = 0;
   private closed = false;
 
   constructor(private readonly readImage: Render, private readonly capacity = 64 * 1024 * 1024) {}
 
-  private cached(file: OpenFigure, index: number): Promise<Buffer> {
+  private cached(file: OpenFigure, index: number, needed: Needed): Promise<Buffer> {
     const key = previewPath(file, index);
     const image = this.snapshots.get(key);
     if (image) {
@@ -53,11 +56,19 @@ export class RenderSession {
       return Promise.resolve(image);
     }
     const current = this.jobs.get(key);
-    if (current) return current;
+    if (current) {
+      current.viewers.set(needed, file);
+      return current.result;
+    }
+    const viewers = new Map([[needed, file]]);
     const request: Promise<Buffer> = this.chain.then(async () => {
-      if (this.closed || this.jobs.get(key) !== request) throw new Error('Session ended.');
-      const bytes = await this.readImage(file, index);
-      if (!this.closed && this.jobs.get(key) === request && bytes.length <= this.capacity) {
+      const valid = () => !this.closed && this.jobs.get(key)?.result === request;
+      // Another pane may still need the same page after the first pane closed.
+      const active = [...viewers].find(([visible]) => visible());
+      if (!valid() || !active) throw new StaleRequest('Preview no longer needed.');
+      const bytes = await this.readImage(active[1], index);
+      if (!valid()) throw new StaleRequest('Preview invalidated.');
+      if (bytes.length <= this.capacity) {
         this.snapshots.set(key, bytes);
         this.usage += bytes.length;
         for (const [old, data] of this.snapshots) {
@@ -67,8 +78,11 @@ export class RenderSession {
         }
       }
       return bytes;
-    }).finally(() => { if (this.jobs.get(key) === request) this.jobs.delete(key); });
-    this.jobs.set(key, request);
+    }).finally(() => {
+      viewers.clear();
+      if (this.jobs.get(key)?.result === request) this.jobs.delete(key);
+    });
+    this.jobs.set(key, { result: request, viewers });
     this.chain = request.then(() => undefined, () => undefined);
     return request;
   }
@@ -80,23 +94,31 @@ export class RenderSession {
     this.jobs.delete(path);
   }
 
-  async draw(file: OpenFigure, index: number, useOffice: boolean, requested = true): Promise<Result> {
+  async draw(file: OpenFigure, index: number, useOffice: boolean, requested = true, needed: Needed = () => true): Promise<Result> {
     if (this.closed) throw new Error('Session ended.');
     const attempt = useOffice && file.format !== 'drawio';
     if (attempt) {
       try {
-        return { image: await this.cached(file, index), kind: 'native' };
-      } catch {
+        return { image: await this.cached(file, index, needed), kind: 'native' };
+      } catch (error) {
         if (this.closed) throw new Error('Session ended.');
+        if (error instanceof StaleRequest || !needed()) throw new StaleRequest('Preview cancelled.');
       }
     }
     return { image: localPreview(file, index), kind: attempt && requested ? 'fallback' : 'local' };
   }
 
-  clear() {
-    this.jobs.clear();
+  clearSnapshots() {
+    const count = this.snapshots.size;
+    const bytes = this.usage;
     this.snapshots.clear();
     this.usage = 0;
+    return { count, bytes };
+  }
+
+  clear() {
+    this.jobs.clear();
+    this.clearSnapshots();
   }
 
   dispose() {

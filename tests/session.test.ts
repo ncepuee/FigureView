@@ -17,7 +17,7 @@ it('shares a single read between panes and invalidates when file content changes
   await batch.draw(deck('Edited'),0,true);
   expect(render).toHaveBeenCalledTimes(2);
 });
-it('clears snapshots when the final view closes, allowing a new session', async () => {
+it('an explicit session reset forgets all snapshots', async () => {
   const render = vi.fn(async () => Buffer.from('image'));
   const batch = new RenderSession(render);
   const file = deck();
@@ -25,6 +25,65 @@ it('clears snapshots when the final view closes, allowing a new session', async 
   batch.clear();
   await batch.draw(file, 0, true);
   expect(render).toHaveBeenCalledTimes(2);
+});
+it('reports the retained PNG bytes and starts cold after unloading', async () => {
+  const render = vi.fn(async () => Buffer.from('pixels'));
+  const session = new RenderSession(render);
+  const file = deck();
+  await session.draw(file,0,true);
+  await session.draw(file,1,true);
+  expect(session.clearSnapshots()).toEqual({count:2,bytes:12});
+  expect(session.clearSnapshots()).toEqual({count:0,bytes:0});
+  await session.draw(file,0,true);
+  session.dispose();
+  expect(session.clearSnapshots()).toEqual({count:0,bytes:0});
+  await new RenderSession(render).draw(file,0,true);
+  expect(render).toHaveBeenCalledTimes(4);
+});
+it('drops a queued page when its only viewer has gone away', async () => {
+  const render = vi.fn(async () => Buffer.from('pixels'));
+  const session = new RenderSession(render);
+  let visible = true;
+  const pending = session.draw(deck(),0,true,true,()=>visible);
+  visible = false;
+  await expect(pending).rejects.toThrow('cancelled');
+  expect(render).not.toHaveBeenCalled();
+});
+it('renders from the remaining pane if the first pane is closed before dispatch', async () => {
+  const render = vi.fn(async () => Buffer.from('pixels'));
+  const session = new RenderSession(render);
+  const file = deck(), other = inspectFile('pptx',Buffer.from(file.data));
+  const closed = session.draw(file,0,true,true,()=>false);
+  const active = session.draw(other,0,true,true,()=>true);
+  expect((await active).kind).toBe('native');
+  await closed;
+  expect(render).toHaveBeenCalledTimes(1);
+  expect(render.mock.calls[0]![0]).toBe(other);
+});
+it('does not display or cache a delayed response after disconnect', async () => {
+  let finish!: (bytes: Buffer) => void;
+  const wait = new Promise<Buffer>(resolve=>{ finish = resolve; });
+  const session = new RenderSession(async () => wait);
+  const first = session.draw(deck(),0,true);
+  await Promise.resolve();
+  session.clear();
+  finish(Buffer.from('outdated'));
+  await expect(first).rejects.toThrow('cancelled');
+  expect(session.clearSnapshots()).toEqual({count:0,bytes:0});
+});
+it('prioritizes recently revisited pages within the byte cap', async () => {
+  const render = vi.fn(async () => Buffer.alloc(4));
+  const session = new RenderSession(render,8);
+  const a=deck(), b=deck('Edited');
+  await session.draw(a,0,true);
+  await session.draw(a,1,true);
+  await session.draw(a,0,true);
+  await session.draw(b,0,true);
+  await session.draw(a,0,true);
+  expect(render).toHaveBeenCalledTimes(3);
+  await session.draw(a,1,true);
+  expect(render).toHaveBeenCalledTimes(4);
+  expect(session.clearSnapshots()).toEqual({ count:2, bytes:8 });
 });
 it('serializes requests and evicts the least recently used result by byte size', async () => {
   const calls: number[] = [];

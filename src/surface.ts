@@ -30,6 +30,9 @@ export class Surface extends MarkdownRenderChild {
   private url?: string;
   private timer?: number;
   private viewport?: IntersectionObserver;
+  private releaseTimer?: number;
+  private nearby = false;
+  private needsRead = true;
   private dragging?: { id: number; x: number; y: number; dx: number; dy: number };
 
   constructor(element: HTMLElement, private readonly plugin: FigureView, state: Figure,
@@ -209,30 +212,55 @@ export class Surface extends MarkdownRenderChild {
 
   onload() {
     this.plugin.surfaces.add(this);
-    this.scheduleRead();
-  }
-
-  // Obsidian can construct every widget in a background note at once. Let a
-  // visible widget settle before reserving an Office process for it.
-  private scheduleRead() {
     if (!this.plugin.automatic || formatOf(this.view.file) === 'drawio') {
       void this.read();
       return;
     }
-    this.viewport?.disconnect();
-    const Observer = this.root.ownerDocument.defaultView?.IntersectionObserver ?? IntersectionObserver;
+    // A hidden Obsidian tab can keep widgets alive indefinitely. Retain their
+    // page selection, but drop the document and display image after scrolling away.
+    const owner = this.root.ownerDocument;
+    const Observer = owner.defaultView?.IntersectionObserver ?? IntersectionObserver;
+    const visibility = (nearby: boolean) => {
+      if (this.viewport !== observer || nearby === this.nearby) return;
+      this.nearby = nearby;
+      this.root.win.clearTimeout(this.releaseTimer);
+      if (this.nearby) {
+        if (this.needsRead) this.scheduleRead(100);
+      } else {
+        this.root.win.clearTimeout(this.timer);
+        this.releaseTimer = this.root.win.setTimeout(() => {
+          if (this.viewport !== observer || this.nearby) return;
+          this.generation++;
+          this.needsRead = true;
+          this.loaded = undefined;
+          this.expectedImage = undefined;
+          this.clearUrl();
+          this.status.empty();
+          this.message(this.ui.opening);
+        }, 2000);
+      }
+    };
     const observer = this.viewport = new Observer(entries => {
-      if (this.viewport !== observer) return;
-      this.root.win.clearTimeout(this.timer);
-      if (!entries.at(-1)?.isIntersecting) return;
-      this.timer = this.root.win.setTimeout(() => {
-        if (this.viewport !== observer || !this.root.isConnected) return;
-        observer.disconnect();
-        this.viewport = undefined;
-        void this.read();
-      }, 100);
+      visibility(!owner.hidden && !!entries.at(-1)?.isIntersecting);
     }, { rootMargin: '180px 0px' });
-    observer.observe(this.root);
+    // Chromium may stop delivering intersection updates for a minimized window.
+    this.registerDomEvent(owner, 'visibilitychange', () => {
+      if (owner.hidden) {
+        observer.disconnect();
+        visibility(false);
+      } else observer.observe(this.root);
+    });
+    if (!owner.hidden) observer.observe(this.root);
+  }
+
+  private scheduleRead(delay: number) {
+    this.root.win.clearTimeout(this.timer);
+    this.needsRead = true;
+    if (this.viewport && !this.nearby) return;
+    this.timer = this.root.win.setTimeout(() => {
+      if (this.viewport && (!this.nearby || !this.root.isConnected)) return;
+      void this.read();
+    }, delay);
   }
 
   get sourcePath() { return this.note; }
@@ -246,15 +274,7 @@ export class Surface extends MarkdownRenderChild {
       (this.file || !file.path.endsWith('/' + this.view.file))) return;
     if (this.file && (!file || (file === this.file && priorPath))) this.view.file = this.file.path;
     this.generation++;
-    this.root.win.clearTimeout(this.timer);
-    this.viewport?.disconnect();
-    this.viewport = undefined;
-    this.timer = this.root.win.setTimeout(() => {
-      // File saves and changing the renderer must refresh an already mounted
-      // page even when the window is temporarily occluded.
-      if (this.loaded && this.root.isConnected && this.root.getClientRects().length) void this.read();
-      else this.scheduleRead();
-    }, 320);
+    this.scheduleRead(320);
   }
 
   private clearUrl() {
@@ -266,8 +286,9 @@ export class Surface extends MarkdownRenderChild {
   onunload() {
     this.viewport?.disconnect();
     this.viewport = undefined;
+    this.root.win.clearTimeout(this.releaseTimer);
     this.plugin.surfaces.delete(this);
-    if (!this.plugin.surfaces.size) this.plugin.renders.clear();
+    if (!this.plugin.automatic && !this.plugin.surfaces.size) this.plugin.renders.clear();
     this.generation++;
     this.root.win.clearTimeout(this.timer);
     this.clearUrl();
@@ -281,8 +302,8 @@ export class Surface extends MarkdownRenderChild {
   }
 
   private async read() {
-    this.viewport?.disconnect();
-    this.viewport = undefined;
+    this.root.win.clearTimeout(this.timer);
+    this.needsRead = false;
     const ticket = ++this.generation;
     this.message(this.ui.opening);
     const file = this.file = this.plugin.lookup(this.view.file, this.note);
@@ -346,7 +367,8 @@ export class Surface extends MarkdownRenderChild {
     this.status.empty();
     const viaOffice = this.plugin.usesOffice && file.format !== 'drawio' && this.view.mode !== 'builtin';
     this.expectedImage = viaOffice && !this.plugin.inMemory ? previewPath(file, number) : undefined;
-    void this.plugin.renders.draw(file, number, viaOffice, this.view.mode === 'native').then(result => {
+    void this.plugin.renders.draw(file, number, viaOffice, this.view.mode === 'native',
+      () => ticket === this.generation && (!this.viewport || this.nearby)).then(result => {
       if (ticket !== this.generation) return;
       const type = result.kind === 'native' ? 'image/png' : 'image/svg+xml';
       this.clearUrl();
@@ -358,6 +380,7 @@ export class Surface extends MarkdownRenderChild {
       this.message('');
     }).catch(() => {
       if (ticket !== this.generation) return;
+      if (this.viewport && !this.nearby) { this.needsRead = true; return; }
       this.clearUrl();
       this.message(this.ui.invalid);
     });
