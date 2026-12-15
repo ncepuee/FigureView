@@ -246,10 +246,15 @@
 }
 .modal.fv-dialog .modal-content { flex: 1; margin: 0; overflow: hidden; }
 .modal.fv-dialog .fv-heading { padding-inline-end: 46px; }
-@container (max-width: 360px) {
+@container (max-width: 390px) {
   .fv-heading, .fv-controls { padding-inline: 3px; gap: 0; }
   .fv-status { font-size: 10px; padding-inline: 4px; }
   .fv button.fv-button { min-width: 22px; }
+}
+@container (max-width: 300px) {
+  .fv button.fv-title { min-width: 3em; }
+  .fv .fv-heading button.fv-button { width: 20px; min-width: 20px; }
+  .fv button.fv-edit { padding-inline: 3px; }
 }
 .fv-dialog-actions { display: flex; justify-content: flex-end; gap: var(--size-4-2); margin-block-start: var(--size-4-3); }
 .fv-path { display: block; width: 100%; margin-block-end: var(--size-4-3); }

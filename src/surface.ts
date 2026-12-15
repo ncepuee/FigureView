@@ -9,6 +9,7 @@ export type SaveView = (data: Figure) => Promise<void>;
 type Size = 'block' | 'tab' | 'modal';
 
 export class Surface extends MarkdownRenderChild {
+  onLocated?: () => void;
   private readonly app;
   private readonly ui;
   private readonly root: HTMLElement;
@@ -18,6 +19,8 @@ export class Surface extends MarkdownRenderChild {
   private readonly image: HTMLImageElement;
   private readonly curtain: HTMLElement;
   private readonly title: HTMLButtonElement;
+  private readonly revealButton: HTMLButtonElement;
+  private readonly locateButton: HTMLButtonElement;
   private readonly pages: HTMLSelectElement;
   private readonly scale: HTMLButtonElement;
   private readonly previous: HTMLButtonElement;
@@ -44,12 +47,26 @@ export class Surface extends MarkdownRenderChild {
     this.view = { ...state };
     this.root = element.createDiv({ cls: ['fv', 'fv-' + size] });
     const head = this.root.createDiv('fv-heading');
-    if (this.save) this.button(head, 'folder-open', this.ui.swap, () => this.pick());
+    this.revealButton = this.button(head, 'folder-open', this.ui.reveal, () => {
+      if (this.file) this.plugin.reveal(this.file);
+    });
+    this.revealButton.classList.add('fv-reveal');
+    this.revealButton.disabled = true;
+    this.locateButton = this.button(head, 'list-tree', this.ui.locate, () => {
+      if (this.file) void this.plugin.locate(this.file).then(shown => {
+        if (shown) this.onLocated?.();
+      });
+    });
+    this.locateButton.classList.add('fv-locate');
+    this.locateButton.disabled = true;
     this.title = this.button(head, '', this.ui.rename, () => {
       if (this.file) this.plugin.renameFigure(this.file);
     }, 'fv-title');
     this.title.textContent = state.file.split('/').pop() ?? state.file;
     this.title.disabled = true;
+    if (this.save) {
+      this.button(head, 'arrow-left-right', this.ui.swap, () => this.pick()).classList.add('fv-swap');
+    }
     const zh = chinese(plugin.settings);
     const captionTitle = subLabel ? (zh ? '编辑子图题注' : 'Edit subfigure caption') : this.ui.caption;
     const editCaption = () => {
@@ -311,7 +328,12 @@ export class Surface extends MarkdownRenderChild {
     this.loaded = undefined;
     this.pages.empty();
     this.status.empty();
-    this.title.disabled = this.editButton.disabled = !file || !format;
+    this.title.disabled = this.editButton.disabled = this.revealButton.disabled = !file || !format;
+    this.revealButton.title = file ? this.ui.reveal + ' · ' + file.path : this.ui.missing;
+    this.revealButton.setAttribute('aria-label', this.revealButton.title);
+    this.locateButton.disabled = this.revealButton.disabled;
+    this.locateButton.title = file ? this.ui.locate + ' · ' + file.path : this.ui.missing;
+    this.locateButton.setAttribute('aria-label', this.locateButton.title);
     this.expectedImage = undefined;
     this.previous.disabled = this.next.disabled = true;
     if (!file || !format) {

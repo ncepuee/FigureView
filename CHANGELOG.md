@@ -9,6 +9,7 @@
 - Ignore saved page images during a memory session and retain read-only compatibility after disconnecting. Stop the legacy exporter separately to prevent new files. Upgrading leaves existing PNGs in place.
 - Click the preview filename to rename the actual file while retaining its extension. Check references in notes outside the current session and select renamed files again in the helper.
 - Save a separate `caption` on each embedded figure, even when several embeds show the same page.
+- Use the folder to reveal the original in the system file manager, or the tree to highlight it in the Files pane. The opposing arrows next to the filename change the source of an embed.
 - Add panel labels within a single caption, or group up to 26 files or pages in a responsive grid. Edit the shared title and panel descriptions separately in one caption below the group.
 
 ## [1.0.2](https://github.com/ncepuee/FigureView/releases/tag/1.0.2) · 2026-12-12

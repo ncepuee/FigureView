@@ -3,5 +3,8 @@ declare module '*.svg' {
   export default mark;
 }
 declare module 'electron' {
-  export const shell: { openPath(file: string): Promise<string> };
+  export const shell: {
+    openPath(file: string): Promise<string>;
+    showItemInFolder(fullPath: string): void;
+  };
 }

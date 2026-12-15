@@ -12,6 +12,12 @@ export function labels(p: Preferences) {
     choose: zh ? '选择库内文件' : 'Choose file from vault',
     insert: zh ? '插入图纸或幻灯片' : 'Insert a diagram or slide',
     swap: zh ? '更换文件' : 'Change file',
+    reveal: zh ? '在文件夹中显示原件' : 'Show original in folder',
+    locate: zh ? '在 Obsidian 文件列表中定位原件' : 'Reveal original in the file explorer',
+    explorerUnavailable: zh ? '请先打开左侧的「文件列表」，也可以点击文件夹图标在系统中定位原件。' :
+      'Open the Files pane first, or use the folder icon to locate the original on your computer.',
+    revealFailed: zh ? '无法定位原件，请检查文件是否已移动或删除。' :
+      'Could not locate the original. Check whether it was moved or deleted.',
     rename: zh ? '重命名原件' : 'Rename file',
     caption: zh ? '编辑题注' : 'Edit caption',
     next: zh ? '下一页' : 'Next page',

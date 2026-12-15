@@ -92,14 +92,59 @@ module.exports = class DesktopCheck extends Plugin {
     };
     const slide = 'Demo & 组会.pptx';
     const drawing = 'Plan.vsdx';
+    // Verify the click and full path without launching a file manager in CI.
+    const owner = this.app.plugins.plugins['fig-view'];
+    const checkFolder = (widget, name, editable = true) => {
+      const folder = widget.querySelector('.fv-heading > :first-child');
+      assert.ok(folder.matches('button.fv-reveal') && folder.querySelector('svg'));
+      assert.equal(folder.disabled,false);
+      assert.equal(folder.title,'Show original in folder · ' + name);
+      assert.equal(folder.getAttribute('aria-label'),folder.title);
+      const tree = folder.nextElementSibling;
+      assert.ok(tree.matches('button.fv-locate') && tree.querySelector('svg'));
+      assert.equal(tree.disabled,false);
+      assert.equal(tree.title,'Reveal original in the file explorer · ' + name);
+      const swap = widget.querySelector('.fv-swap');
+      assert.equal(!!swap,editable);
+      if (editable) {
+        assert.ok(swap.querySelector('svg'));
+        assert.equal(swap.title,'Change file');
+      }
+      const actual = owner.reveal;
+      const calls = [];
+      try {
+        owner.reveal = file => calls.push(owner.originalPath(file));
+        folder.click();
+      } finally { owner.reveal = actual; }
+      assert.deepEqual(calls,[join(vault.adapter.getBasePath(),name)]);
+      assert.equal(document.querySelector('input.fv-path'), null);
+    };
     for (const [name,label] of [[slide,'Slide 1'],[drawing,'Page 1'],['Flow.drawio','Before']]) {
       await until('the embedded preview for ' + name, () => has(find(name), label));
+      checkFolder(find(name),name);
       const edit = find(name).querySelector('.fv-edit');
       assert.equal(edit.disabled,false);
       assert.equal(edit.title,'Open in default app');
       assert.equal(find(name).querySelector('.fv-office'),null);
       checks.push('Decoded embedded preview and edit control for ' + name);
     }
+    checks.push('Folder selects the original path independently of change-file and edit actions');
+    const treeShows = name => {
+      const leaf = workspace.getLeavesOfType('file-explorer')[0];
+      return leaf?.view.containerEl.querySelector('.nav-file-title[data-path="' + CSS.escape(name) + '"].has-focus');
+    };
+    const originalNote = await vault.read(note);
+    find(slide).querySelector('.fv-locate').click();
+    await until('PowerPoint highlighted in Files',()=>treeShows(slide));
+    assert.equal(workspace.getActiveFile(),note);
+    assert.equal(await vault.read(note),originalNote);
+    checks.push('Highlighted a PPTX in Files without leaving or changing the active note');
+    find(drawing).querySelector('button[title="Expand preview"]').click();
+    const zoom = await until('large preview',()=>document.querySelector('.fv-modal .fv-locate:not(:disabled)'));
+    zoom.click();
+    await until('Visio highlighted and large preview dismissed',()=>!zoom.isConnected && treeShows(drawing));
+    assert.equal(workspace.getActiveFile(),note);
+    checks.push('Located a Visio file from the expanded preview and returned to the note');
     find(drawing).querySelector('button[title="Show block"]').click();
     const area=await until('selected snippet',()=>document.querySelector('textarea.fv-snippet'));
     assert.ok(area.readOnly && area.value.includes('file=Plan.vsdx'));
@@ -191,6 +236,7 @@ module.exports = class DesktopCheck extends Plugin {
       await field(find(from).querySelector('.fv-title'), to.slice(0,-5));
       await until('renamed figure ' + to, async () => !!vault.getAbstractFileByPath(to) &&
         (await vault.read(note)).includes('file='+to) && ready(find(to)));
+      checkFolder(find(to),to);
     }
     checks.push('Renamed an original from its title and followed the embed in both directions');
     const original = await vault.read(note);
@@ -210,6 +256,8 @@ module.exports = class DesktopCheck extends Plugin {
     secondFile.form.requestSubmit();
     await until('two grouped previews', () => !secondFile.isConnected && groupTitle()?.textContent === total + '。' &&
       ready(find(drawing)) && ready(find(slide)));
+    checkFolder(find(drawing),drawing);
+    checkFolder(find(slide),slide);
     assert.deepEqual(captions('.fv-caption'), ['(a)', '(b)']);
     const groupLines = async () => (await vault.read(groupedNote)).split(/\r?\n/);
     const initialLines = await groupLines();
@@ -251,6 +299,13 @@ module.exports = class DesktopCheck extends Plugin {
     assert.deepEqual(revisedLines.filter(row => row.startsWith('file=')), [subLines[0], subLines[1].replace('caption=相位', 'caption=相角')]);
     assert.equal(await vault.read(note), original);
     checks.push('Edited the group caption and one footer subcaption independently');
+    const missingNote = await vault.create('Missing.md','~~~fig-view\nfile=Missing.vsdx\n~~~\n');
+    await leaf.openFile(missingNote,{state:{mode:'preview'}});
+    const missing = await until('missing file controls',()=>find('Missing.vsdx'));
+    assert.equal(missing.querySelector('.fv-reveal').disabled,true);
+    assert.equal(missing.querySelector('.fv-locate').disabled,true);
+    assert.equal(missing.querySelector('.fv-swap').disabled,false);
+    checks.push('Missing original disables reveal and keeps change-file available');
     assert.equal(vault.getAbstractFileByPath('FigureView Previews'),null);
     checks.push('No preview directory created during normal use');
     const imageRoot='FigureView Previews';
@@ -264,6 +319,7 @@ module.exports = class DesktopCheck extends Plugin {
       await tab.openFile(vault.getAbstractFileByPath(name));
       assert.equal(tab.view.getViewType(), 'fig-view-document');
       await until('tab ' + name, () => ready(tab.view.containerEl.querySelector('.fv-tab')));
+      checkFolder(tab.view.containerEl.querySelector('.fv-tab'),name,false);
       checks.push('Opened dedicated file tab for ' + name);
       const source = vault.getAbstractFileByPath(name);
       const hash=require('node:crypto').createHash('sha256').update(new Uint8Array(await vault.readBinary(source))).digest('hex');

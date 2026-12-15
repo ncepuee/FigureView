@@ -73,6 +73,7 @@ file=Figures/Power system.vsdx|page=Control loop|height=500|caption=Figure 2. Vo
 
 - **Browse** with the page selector or arrows. Click a supported file in the file explorer to open a full tab.
 - **Inspect details** by dragging to pan and using Ctrl or Cmd with the wheel to zoom. Double-click to reset. Drag the bottom edge of an embed to resize it. Pin the current view to save it in the note.
+- **Locate the original in 1.1.0** by clicking the folder at the top left of the figure. Your system file manager opens and selects the file when supported. The adjacent tree icon highlights the file in Obsidian's Files pane while keeping your note open. Hover to see its vault path. To change the embedded file, click the opposing arrows beside the filename.
 - **Edit the original** with the pencil. Set Visio and PowerPoint as the default editors for their respective file types to open them directly.
 - **Rename the file · 1.1.0** — Click the filename above the preview. Confirming changes the actual vault filename and keeps the extension. By default, FigureView updates exact paths only in notes that displayed figures during this session. Check other notes manually. Turn off **Track paths in viewed notes** to disable this behavior.
 - **Edit a caption · 1.1.0** — Choose **Edit caption** or click an existing caption. Saving changes only this block in the note. Two embeds of the same page can have different captions.

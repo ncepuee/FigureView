@@ -47,6 +47,7 @@ class Focus extends Modal {
   onOpen() {
     this.modalEl.addClass('fv-dialog');
     this.panel = new Surface(this.contentEl, this.owner, this.state, this.note, 'modal');
+    this.panel.onLocated = () => this.close();
     this.panel.load();
   }
   onClose() {
@@ -451,14 +452,47 @@ export default class FigureView extends Plugin {
     });
   }
 
-  async edit(file: TFile) {
+  private originalPath(file: TFile) {
     const { vault } = this.app;
     const adapter = vault.adapter;
+    if (!this.running || !(adapter instanceof FileSystemAdapter) ||
+      vault.getAbstractFileByPath(file.path) !== file) throw new Error('File unavailable.');
+    return editorPath(adapter.getBasePath(), adapter.getFullPath(file.path), file.path);
+  }
+
+  reveal(file: TFile) {
     try {
-      if (!this.running || !(adapter instanceof FileSystemAdapter) ||
-        vault.getAbstractFileByPath(file.path) !== file) throw new Error('File unavailable.');
-      const target = editorPath(adapter.getBasePath(), adapter.getFullPath(file.path), file.path);
-      if (await shell.openPath(target)) throw new Error('No file association.');
+      shell.showItemInFolder(this.originalPath(file));
+    } catch { new Notice(labels(this.settings).revealFailed); }
+  }
+
+  async locate(file: TFile): Promise<boolean> {
+    const { workspace, vault } = this.app;
+    const ui = labels(this.settings);
+    const current = () => this.running && vault.getAbstractFileByPath(file.path) === file &&
+      withinVault(file.path) && !!formatOf(file.path);
+    try {
+      if (!current()) throw new Error('Original unavailable.');
+      const leaf = workspace.getLeavesOfType('file-explorer')[0];
+      if (leaf) {
+        // Load deferred sidebar views first. The core file explorer's optional
+        // revealInFolder method is not part of the public View interface.
+        await workspace.revealLeaf(leaf);
+        if (!current()) throw new Error('Original unavailable.');
+        const explorer = leaf.view as typeof leaf.view & { revealInFolder?: (target: TFile) => void | Promise<void> };
+        if (typeof explorer.revealInFolder === 'function') {
+          await explorer.revealInFolder(file);
+          return true;
+        }
+      }
+      new Notice(ui.explorerUnavailable);
+    } catch { new Notice(ui.revealFailed); }
+    return false;
+  }
+
+  async edit(file: TFile) {
+    try {
+      if (await shell.openPath(this.originalPath(file))) throw new Error('No file association.');
     } catch { new Notice(labels(this.settings).failed); }
   }
 }
