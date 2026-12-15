@@ -17,7 +17,7 @@ export class Surface extends MarkdownRenderChild {
   private readonly center: HTMLElement;
   private readonly image: HTMLImageElement;
   private readonly curtain: HTMLElement;
-  private readonly title: HTMLElement;
+  private readonly title: HTMLButtonElement;
   private readonly pages: HTMLSelectElement;
   private readonly scale: HTMLButtonElement;
   private readonly previous: HTMLButtonElement;
@@ -32,7 +32,8 @@ export class Surface extends MarkdownRenderChild {
   private dragging?: { id: number; x: number; y: number; dx: number; dy: number };
 
   constructor(element: HTMLElement, private readonly plugin: FigureView, state: Figure,
-    private readonly note: string, private readonly size: Size, private readonly save?: SaveView) {
+    private readonly note: string, private readonly size: Size, private readonly save?: SaveView,
+    private readonly saveCaption?: (caption: string) => Promise<void>) {
     super(element);
     this.app = plugin.app;
     this.ui = labels(plugin.settings);
@@ -40,8 +41,23 @@ export class Surface extends MarkdownRenderChild {
     this.root = element.createDiv({ cls: ['fv', 'fv-' + size] });
     const head = this.root.createDiv('fv-heading');
     if (this.save) this.button(head, 'folder-open', this.ui.swap, () => this.pick());
-    this.title = head.createSpan({ cls: 'fv-title', text: state.file.split('/').pop() });
-    this.button(head, 'refresh-cw', this.ui.refresh, () => { void this.read(); });
+    this.title = this.button(head, '', this.ui.rename, () => {
+      if (this.file) this.plugin.renameFigure(this.file);
+    }, 'fv-title');
+    this.title.textContent = state.file.split('/').pop() ?? state.file;
+    this.title.disabled = true;
+    const editCaption = () => {
+      if (this.saveCaption) this.plugin.captionFigure(this.view.caption ?? '', this.saveCaption);
+    };
+    if (this.saveCaption) {
+      this.button(head, 'captions', this.ui.caption, editCaption).classList.add('fv-caption-edit');
+    }
+    this.button(head, 'refresh-cw', this.ui.refresh, () => {
+      if (this.loaded && this.loaded.format !== 'drawio') {
+        this.plugin.renders.invalidate(previewPath(this.loaded, this.view.index));
+      }
+      void this.read();
+    });
     this.button(head, 'file-code', this.ui.copy, () => {
       const view = this.current();
       if (!formatOf(view.file) || !withinVault(view.file)) { new Notice(this.ui.missing); return; }
@@ -72,13 +88,20 @@ export class Surface extends MarkdownRenderChild {
     this.scale = this.button(foot, '', this.ui.fit, () => this.reset());
     this.scale.classList.add('fv-percent');
     this.button(foot, 'plus', this.ui.plus, () => this.zoom(1.25));
+    if (this.view.caption) {
+      const caption = this.saveCaption
+        ? this.button(this.root, '', this.ui.caption, editCaption, 'fv-caption')
+        : this.root.createDiv('fv-caption');
+      caption.textContent = this.view.caption;
+      if (this.saveCaption) caption.setAttribute('aria-label', this.ui.caption + ' · ' + this.view.caption);
+    }
     if (size === 'block') this.enableResize();
     this.apply();
     this.installGestures();
   }
 
-  private button(parent: HTMLElement, icon: string, title: string, action: () => void): HTMLButtonElement {
-    const button = parent.createEl('button', { cls: 'fv-button', attr: { 'aria-label': title, title, type: 'button' } });
+  private button(parent: HTMLElement, icon: string, title: string, action: () => void, cls = 'fv-button'): HTMLButtonElement {
+    const button = parent.createEl('button', { cls, attr: { 'aria-label': title, title, type: 'button' } });
     if (icon) setIcon(button, icon);
     this.registerDomEvent(button, 'click', event => { event.preventDefault(); event.stopPropagation(); action(); });
     return button;
@@ -202,6 +225,7 @@ export class Surface extends MarkdownRenderChild {
 
   onunload() {
     this.plugin.surfaces.delete(this);
+    if (!this.plugin.surfaces.size) this.plugin.renders.clear();
     this.generation++;
     this.root.win.clearTimeout(this.timer);
     this.clearUrl();
@@ -222,7 +246,7 @@ export class Surface extends MarkdownRenderChild {
     this.loaded = undefined;
     this.pages.empty();
     this.status.empty();
-    this.editButton.disabled = !file || !format;
+    this.title.disabled = this.editButton.disabled = !file || !format;
     this.expectedImage = undefined;
     this.previous.disabled = this.next.disabled = true;
     if (!file || !format) {
@@ -231,7 +255,8 @@ export class Surface extends MarkdownRenderChild {
       return;
     }
     this.title.textContent = file.name;
-    this.title.title = file.path;
+    this.title.title = this.ui.rename + ' · ' + file.path;
+    this.title.setAttribute('aria-label', this.ui.rename + ' · ' + file.name);
     const edit = this.ui.external;
     this.editButton.title = edit;
     this.editButton.setAttribute('aria-label', edit);
@@ -260,8 +285,8 @@ export class Surface extends MarkdownRenderChild {
     this.next.disabled = number === file.pages.length - 1;
     this.message(this.ui.drawing);
     this.status.empty();
-    const viaOffice = this.plugin.settings.usePageImages && file.format !== 'drawio' && this.view.mode !== 'builtin';
-    this.expectedImage = viaOffice ? previewPath(file, number) : undefined;
+    const viaOffice = this.plugin.usesOffice && file.format !== 'drawio' && this.view.mode !== 'builtin';
+    this.expectedImage = viaOffice && !this.plugin.inMemory ? previewPath(file, number) : undefined;
     void this.plugin.renders.draw(file, number, viaOffice, this.view.mode === 'native').then(result => {
       if (ticket !== this.generation) return;
       const type = result.kind === 'native' ? 'image/png' : 'image/svg+xml';

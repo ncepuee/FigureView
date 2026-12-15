@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 · Local candidate, unreleased
+
+[1.0.2](https://github.com/ncepuee/FigureView/releases/tag/1.0.2) remains the current public release.
+
+- Preview selected Visio drawings and PowerPoint slides on demand with the optional [Windows memory helper](doc/Memory-Preview.md). Start it manually, select trusted files, then use **Connect Office previews** with the session code. End the session with **Disconnect Office previews**.
+- Use a local, current-user Windows named pipe and a 64 MiB in-memory page image cache. No preview PNGs or document copies are saved by this workflow. Office and Windows can still create their own temporary data. Each Office app is detected independently, with built-in rendering available as a fallback.
+- Ignore saved page images during a memory session and retain read-only compatibility after disconnecting. Stop the legacy exporter separately to prevent new files. Upgrading leaves existing PNGs in place.
+- Click the preview filename to rename the actual file while retaining its extension. Check references in notes outside the current session and select renamed files again in the helper.
+- Save a separate `caption` on each embedded figure, even when several embeds show the same page.
+
 ## [1.0.2](https://github.com/ncepuee/FigureView/releases/tag/1.0.2) · 2026-12-12
 
 - Display native page images from a separate [Windows exporter](doc/Office-Exporter.md) that you start for trusted documents. Earlier Office automation settings no longer launch anything.

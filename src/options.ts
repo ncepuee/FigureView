@@ -12,6 +12,8 @@ export function labels(p: Preferences) {
     choose: zh ? '选择库内文件' : 'Choose file from vault',
     insert: zh ? '插入图纸或幻灯片' : 'Insert a diagram or slide',
     swap: zh ? '更换文件' : 'Change file',
+    rename: zh ? '重命名原件' : 'Rename file',
+    caption: zh ? '编辑题注' : 'Edit caption',
     next: zh ? '下一页' : 'Next page',
     previous: zh ? '上一页' : 'Previous page',
     goto: zh ? '选择页面' : 'Select page',
@@ -37,7 +39,7 @@ export function labels(p: Preferences) {
     saved: zh ? '已保存视图' : 'View saved',
     native: zh ? '原生预览' : 'Native preview',
     local: zh ? '本地预览' : 'Built-in preview',
-    fallback: zh ? '未找到原生页图 · 内置预览' : 'No exported page · Built-in preview',
+    fallback: zh ? '原生预览不可用 · 内置预览' : 'Native preview unavailable · Built-in preview',
     sizeLimit: zh ? '文件超过 128 MiB' : 'File exceeds 128 MiB',
     external: zh ? '用系统应用打开' : 'Open in default app'
   };

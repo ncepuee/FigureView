@@ -1,9 +1,11 @@
 export const language = 'fig-view';
+export const captionLimit = 300;
 export const formats = ['pptx', 'vsdx', 'drawio'] as const;
 export type Format = typeof formats[number];
 export type Mode = 'auto' | 'builtin' | 'native';
 export interface Figure {
   file: string;
+  caption?: string;
   index: number;
   named: string;
   height: number;
@@ -30,6 +32,16 @@ function numeric(text: string | undefined, fallback: number, lo: number, hi: num
   return text?.trim() && Number.isFinite(Number(text)) ? limit(Math.round(Number(text)), lo, hi) : fallback;
 }
 
+function validCaption(text: string): boolean {
+  return text.length <= 2 * captionLimit && !/[\p{Cc}\u2028\u2029]/u.test(text) && [...text].length <= captionLimit;
+}
+
+// Escape only the field separator and the escape marker, keeping ordinary Unicode legible.
+function encodeCaption(text: string) {
+  if (!validCaption(text)) throw new Error('Invalid caption.');
+  return text.trim().replaceAll('%', '%25').replaceAll('|', '%7C');
+}
+
 export function parseFigure(body: string): Figure {
   const pairs = new Map<string, string>();
   for (const piece of body.split(/[\r\n|]/)) {
@@ -38,8 +50,10 @@ export function parseFigure(body: string): Figure {
   }
   const [x, y] = (pairs.get('offset') ?? '').split(',');
   const renderer = pairs.get('render')?.toLowerCase();
+  const caption = pairs.get('caption')?.replace(/%7c/gi, '|').replaceAll('%25', '%');
   return {
     file: (pairs.get('file') ?? '').replaceAll('\\', '/'),
+    ...(caption && validCaption(caption) ? { caption } : {}),
     index: numeric(pairs.get('page-index'), 1, 1, 100000) - 1,
     named: pairs.get('page') ?? '',
     height: numeric(pairs.get('height'), 400, 150, 1800),
@@ -59,6 +73,7 @@ export function encodeFigure(view: Figure): string {
   if (view.magnification !== 1) cells.push('zoom=' + Math.round(100 * view.magnification));
   if (view.dx || view.dy) cells.push('offset=' + Math.round(view.dx) + ',' + Math.round(view.dy));
   if (view.mode !== 'auto') cells.push('render=' + view.mode);
+  if (view.caption?.trim()) cells.push('caption=' + encodeCaption(view.caption));
   return cells.join('|');
 }
 
@@ -104,13 +119,58 @@ function regions(text: string): Region[] {
   return matches;
 }
 
-export function replaceFigure(text: string, line: number | undefined, previous: string, view: Figure): string {
+function locateFigure(text: string, line: number | undefined, previous: string) {
   const tidy = (value: string) => value.replaceAll('\r', '').trim();
   const matching = regions(text).filter(r => tidy(r.body) === tidy(previous));
-  const chosen = line === undefined ? (matching.length === 1 ? matching[0] : undefined) : matching.find(r => r.line === line);
+  return line === undefined ? (matching.length === 1 ? matching[0] : undefined) : matching.find(r => r.line === line);
+}
+
+export function replaceFigure(text: string, line: number | undefined, previous: string, view: Figure): string {
+  const chosen = locateFigure(text, line, previous);
   if (!chosen) return text;
   const eol = text.slice(0, chosen.first).endsWith('\r\n') ? '\r\n' : '\n';
   return text.slice(0, chosen.first) + chosen.prefix + encodeFigure(view) + eol + text.slice(chosen.last);
+}
+
+// Captions belong to an individual embed. Leave other fields and the user's layout intact.
+export function editCaption(text: string, line: number | undefined, previous: string, caption: string): string {
+  const chosen = locateFigure(text, line, previous);
+  if (!chosen || !validCaption(caption)) return text;
+  const value = encodeCaption(caption);
+  const rows = text.slice(chosen.first, chosen.last).split('\n');
+  let insertAt = -1;
+  let removeAt = -1;
+  let found = false;
+  for (const [i, row] of rows.entries()) {
+    const prefix = row.startsWith(chosen.prefix) ? chosen.prefix.length : 0;
+    const body = row.slice(prefix).trim();
+    if (!body) continue;
+    if (insertAt < 0) insertAt = i;
+    const fields = body.split('|');
+    const matches = fields.filter(field => /^[ \t]*caption[ \t]*=/i.test(field));
+    if (!matches.length) continue;
+    if (found || matches.length > 1) return text;
+    found = true;
+    const field = matches[0]!;
+    const column = fields.indexOf(field);
+    if (value) {
+      const key = field.match(/^[^=]*=[ \t]*/)![0];
+      fields[column] = key + value + field.slice(key.length).match(/[ \t]*$/)![0];
+    } else {
+      fields.splice(column, 1);
+    }
+    const start = row.indexOf(body, prefix);
+    if (!fields.length) removeAt = i;
+    else rows[i] = row.slice(0, start) + fields.join('|') + row.slice(start + body.length);
+  }
+  if (removeAt >= 0) rows.splice(removeAt, 1);
+  if (!found) {
+    if (insertAt < 0 || !value) return text;
+    const row = rows[insertAt]!;
+    const end = row.trimEnd().length;
+    rows[insertAt] = row.slice(0, end) + '|caption=' + value + row.slice(end);
+  }
+  return text.slice(0, chosen.first) + rows.join('\n') + text.slice(chosen.last);
 }
 
 const fileField = /(^[ \t>]*|\|[ \t]*)(file[ \t]*=[ \t]*)([^|\r\n]*?)(?=[ \t]*(?:\||\r?$))/gim;

@@ -6,7 +6,8 @@
 
 | 想做的事 | 从这里开始 |
 | --- | --- |
-| 在笔记中显示 Visio 和 PowerPoint 原生页图 | [Windows 原生导出](Office-Exporter.md) |
+| 在笔记中按需显示 Visio 和 PowerPoint，编辑题注、修改文件名 | [Office 内存预览 · 1.1.0 候选版](Memory-Preview.md) |
+| 为其他设备导出持久化页图 | [旧版 Windows 导出](Office-Exporter.md) |
 | 安装、升级、启用插件 | [安装指南](Installation.md) |
 | 指定页码或页名，保存视图，编辑原件 | [第一次使用](Quick-Start.md) |
 | 手写、复制或调整代码块 | [参数参考](Block-Reference.md) |

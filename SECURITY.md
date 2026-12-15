@@ -6,6 +6,8 @@ Include your operating system, Obsidian version, plugin version, whether the exp
 
 ## Operating guidance
 
+- For [memory previews](doc/Memory-Preview.md), keep the session code private. Run only the reviewed Windows companion, select trusted local documents and stop the companion after use. Local named pipes use a per-session key and user access control. Office and the operating system may keep internal temporary data.
+
 - Use a trusted local vault. Do not link supported document paths to locations outside the vault. The pencil opens the current file with the OS handler you have configured.
 - Run the optional [Windows exporter](doc/Office-Exporter.md) manually, from a trusted folder, only for trusted documents. Keep Office and system policies intact. A crash or lock can leave temporary data behind.
 - The exported images contain document content. They may sync with the vault and remain after changes or deletion of the originals. Check both the sources and the output folder before sharing.

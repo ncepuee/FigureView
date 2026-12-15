@@ -2,6 +2,8 @@
 
 ## Build and review
 
+- [ ] Run the [Office memory checks](doc/Memory-Preview.md) with synthetic VSDX and PPTX files on Windows. Test wrong keys, missing applications, a disconnected helper, saved edits, name collisions, caption conflicts, and no new preview files. Check the disclosure about the local named pipe. Keep the helper outside the plugin assets.
+
 - [ ] Match `manifest.json`, `versions.json`, `package.json`, the npm lockfile, both READMEs and the changelog. Use a numeric `x.y.z` Git tag that exactly matches the manifest.
 - [ ] Run [the local build and tests](CONTRIBUTING.md) on Node.js 24. Review the lockfile, output and staged file list. Exclude personal paths, vaults, test documents and credentials.
 - [ ] On Windows, open synthetic two-page VSDX and PPTX files in a disposable Obsidian vault. Test named and numbered pages in notes and file tabs, pinning, renaming, the default-app pencil, saving and refreshing both views.

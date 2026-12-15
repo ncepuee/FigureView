@@ -142,7 +142,7 @@ export function inspectFile(format: Format, data: Buffer): OpenFigure {
       if (!part) throw new Error('Page reference is missing.');
       if (hasForeground && attribute(entry, 'Background') === '1') return;
       const label = slides ? String(ordinal + 1) : attribute(entry, 'Name') || attribute(entry, 'NameU') || String(ordinal + 1);
-      meta.pages.push({ label, part, ordinal, officeId: slides ? undefined : attribute(entry, 'ID') });
+      meta.pages.push({ label, part, ordinal, officeId: attribute(entry, slides ? 'id' : 'ID') || undefined });
     });
   }
   if (meta.pages.length < 1 || meta.pages.length > 5000) throw new Error('Unsupported page count.');

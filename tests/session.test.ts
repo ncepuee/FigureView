@@ -17,6 +17,15 @@ it('shares a single read between panes and invalidates when file content changes
   await batch.draw(deck('Edited'),0,true);
   expect(render).toHaveBeenCalledTimes(2);
 });
+it('clears snapshots when the final view closes, allowing a new session', async () => {
+  const render = vi.fn(async () => Buffer.from('image'));
+  const batch = new RenderSession(render);
+  const file = deck();
+  await batch.draw(file, 0, true);
+  batch.clear();
+  await batch.draw(file, 0, true);
+  expect(render).toHaveBeenCalledTimes(2);
+});
 it('serializes requests and evicts the least recently used result by byte size', async () => {
   const calls: number[] = [];
   const batch = new RenderSession(async (_file, index) => {

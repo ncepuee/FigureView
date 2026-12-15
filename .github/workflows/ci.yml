@@ -49,6 +49,9 @@ jobs:
         run: npm run package
       - name: Verify metadata, ZIP, tag and checksums
         run: npm run verify
+      - name: Compile the separate Office memory companion
+        if: runner.os == 'Windows'
+        run: ./office/Build-Memory.ps1
       - name: Test the install ZIP in Obsidian Desktop 1.15.1 on macOS
         if: runner.os == 'macOS'
         run: bash tests/desktop/macos.sh

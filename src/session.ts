@@ -8,15 +8,20 @@ const digests = new WeakMap<OpenFigure, string>();
 export const previewRoot = 'FigureView Previews/';
 export const maxImage = 48 * 1024 * 1024;
 
-// The separately run Office exporter uses the same content hash and native page identifiers.
-export function previewPath(file: OpenFigure, index: number): string {
-  const page = file.pages[index];
-  if (!page || file.format === 'drawio') throw new Error('Unknown page.');
+export function sourceDigest(file: OpenFigure): string {
   let hash = digests.get(file);
   if (!hash) {
     hash = createHash('sha256').update(file.data).digest('hex');
     digests.set(file, hash);
   }
+  return hash;
+}
+
+// Legacy page images use the slide position. The memory helper uses Office IDs.
+export function previewPath(file: OpenFigure, index: number): string {
+  const page = file.pages[index];
+  if (!page || file.format === 'drawio') throw new Error('Unknown page.');
+  const hash = sourceDigest(file);
   const id = file.format === 'pptx' ? 'p-' + (page.ordinal + 1) :
     page.officeId && /^\d{1,10}$/.test(page.officeId) ? 'v-' + Number(page.officeId) : 'page-' + (page.ordinal + 1);
   return previewRoot + hash + '/' + id + '.png';
@@ -50,7 +55,7 @@ export class RenderSession {
     const current = this.jobs.get(key);
     if (current) return current;
     const request: Promise<Buffer> = this.chain.then(async () => {
-      if (this.closed) throw new Error('Session ended.');
+      if (this.closed || this.jobs.get(key) !== request) throw new Error('Session ended.');
       const bytes = await this.readImage(file, index);
       if (!this.closed && this.jobs.get(key) === request && bytes.length <= this.capacity) {
         this.snapshots.set(key, bytes);
@@ -88,9 +93,14 @@ export class RenderSession {
     return { image: localPreview(file, index), kind: attempt && requested ? 'fallback' : 'local' };
   }
 
-  dispose() {
-    this.closed = true;
+  clear() {
+    this.jobs.clear();
     this.snapshots.clear();
     this.usage = 0;
+  }
+
+  dispose() {
+    this.closed = true;
+    this.clear();
   }
 }

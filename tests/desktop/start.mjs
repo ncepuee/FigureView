@@ -6,7 +6,8 @@ import { basename, join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { setTimeout as pause } from 'node:timers/promises';
 import { ClassicLevel } from 'classic-level';
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { createInterface } from 'node:readline';
 
 const bin = process.argv[2];
 if (!bin || !existsSync(bin)) throw Error('Provide an Obsidian executable for the test.');
@@ -69,12 +70,51 @@ writeFileSync(join(vault,'Check.md'), ['Demo & 组会.pptx','Plan.vsdx','Flow.dr
 writeFileSync(join(vault, 'Unopened.md'), '~~~fig-view\nfile=Flow.drawio\n~~~\n');
 writeFileSync(join(vault, 'Unrelated.md'), 'file=Flow.drawio\n');
 const report = join(root,'report.json');
-const app = spawn(bin, ['--user-data-dir='+profile,'--disable-gpu'], {
-  stdio:['ignore','ignore','pipe'], windowsHide:true
-});
+// Optional manual test using two trusted, synthetic, two-page Office documents.
+// It runs in its own vault and does not create legacy page images.
+let helper;
+let app;
+const env = { ...process.env };
+delete env.FIGUREVIEW_TEST_KEY;
+async function startOffice() {
+  if (process.platform !== 'win32') throw Error('Windows and local Office are required.');
+  const names = ['Native.vsdx','Native.pptx'];
+  for (const [i,name] of names.entries()) {
+    const bytes = readFileSync(process.argv[i+4]);
+    const parts = unzipSync(bytes);
+    if (i) {
+      const catalog = 'ppt/presentation.xml';
+      const xml = strFromU8(parts[catalog]);
+      const pair = /(<p:sldId\s[^>]*\/>)\s*(<p:sldId\s[^>]*\/>)/;
+      if (!pair.test(xml)) throw Error('Expected two different synthetic slides.');
+      parts[catalog] = strToU8(xml.replace(pair, '$2$1'));
+    } else {
+      // Visio tracks a page by name even after reordering. Swap the drawings instead.
+      const [a,b]=['visio/pages/page1.xml','visio/pages/page2.xml'];
+      if (!parts[a] || !parts[b]) throw Error('Expected two simple synthetic drawings.');
+      [parts[a],parts[b]] = [parts[b],parts[a]];
+    }
+    writeFileSync(join(root,name),zipSync(parts));
+    writeFileSync(join(vault,name),bytes);
+  }
+  writeFileSync(join(vault,'Memory.md'),names.map(name =>
+    '~~~fig-view\nfile='+name+'|height=180|caption=Sample\n~~~').join('\n\n'));
+  helper = spawn(join(process.cwd(),'dist','FigureView-Memory.exe'),names.map(name=>join(vault,name)), {
+    windowsHide:true, stdio:['ignore','pipe','inherit']
+  });
+  const lines = createInterface({ input: helper.stdout });
+  for await (const line of lines) {
+    if (/^[0-9a-f]{32}$/.test(line)) { env.FIGUREVIEW_TEST_KEY = line; return; }
+  }
+  throw Error('No Office helper session.');
+}
 let messages = '';
-app.stderr.on('data', chunk => { messages = (messages + chunk).slice(-1200); });
 try {
+  if (process.argv[3] === '--office') await startOffice();
+  app = spawn(bin, ['--user-data-dir='+profile,'--disable-gpu'], {
+    stdio:['ignore','ignore','pipe'], windowsHide:true, env
+  });
+  app.stderr.on('data', chunk => { messages = (messages + chunk).slice(-1200); });
   for (let i=0; i<180; i++) {
     if (existsSync(report)) {
       const result = JSON.parse(readFileSync(report,'utf8'));
@@ -91,5 +131,6 @@ try {
   }
 } finally {
   await pause(1500);
-  if (app.exitCode === null) app.kill();
+  if (app?.exitCode === null) app.kill();
+  if (helper?.exitCode === null) helper.kill();
 }

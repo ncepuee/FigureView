@@ -20,7 +20,8 @@ module.exports = class DesktopCheck extends Plugin {
     const report = { version:apiVersion, platform:process.platform, arch:process.arch, checks:[] };
     this.app.workspace.onLayoutReady(async () => {
       try {
-        await this.exercise(report.checks);
+        if (process.env.FIGUREVIEW_TEST_KEY) await this.office(report.checks);
+        else await this.exercise(report.checks);
         report.complete = true;
       } catch (e) {
         report.failure = String(e.stack || e).slice(0,900);
@@ -31,12 +32,56 @@ module.exports = class DesktopCheck extends Plugin {
     });
   }
 
+  async office(checks) {
+    const { vault, workspace, commands } = this.app;
+    const leaf = workspace.getLeaf(false);
+    await leaf.openFile(vault.getAbstractFileByPath('Memory.md'), { state:{mode:'preview'} });
+    const find = name => [...leaf.view.containerEl.querySelectorAll('.markdown-preview-view .fv-block')]
+      .find(el => el.querySelector('.fv-title').textContent === name);
+    const names = ['Native.vsdx','Native.pptx'];
+    const builtIn = () => names.every(n => find(n)?.querySelector('.fv-status')?.textContent === 'Built-in preview');
+    await until('initial built-in fallback',builtIn);
+    checks.push('Before connection both previews use built-in rendering');
+    commands.executeCommandById('fig-view:connect-office');
+    const field = await until('pairing dialog',()=>document.querySelector('.fv-field'));
+    field.value=process.env.FIGUREVIEW_TEST_KEY;
+    delete process.env.FIGUREVIEW_TEST_KEY;
+    field.form.requestSubmit();
+    await until('session established',()=>!field.isConnected);
+    const fingerprint = async (name,previous) => {
+      const el = find(name), img=el.querySelector('img');
+      if (el.querySelector('.fv-status').textContent !== 'Native preview' || !img.naturalWidth) return;
+      assert.equal(el.querySelector('.fv-caption').textContent,'Sample');
+      assert.match(img.src,/^blob:/);
+      const bytes = await (await fetch(img.src)).arrayBuffer();
+      const hash = require('node:crypto').createHash('sha256').update(new Uint8Array(bytes)).digest('hex');
+      return hash !== previous && hash;
+    };
+    for (const name of names) {
+      const first=await until('native '+name,()=>fingerprint(name));
+      const pages=find(name).querySelector('.fv-pages');
+      pages.selectedIndex=1;
+      pages.dispatchEvent(new Event('change'));
+      const second=await until('native second '+name,()=>fingerprint(name,first));
+      checks.push('Native Office rendered two distinct pages of '+name);
+      const revised=readFileSync(join(dirname(vault.adapter.getBasePath()),name));
+      await vault.modifyBinary(vault.getAbstractFileByPath(name),new Uint8Array(revised).buffer);
+      await until('native refresh '+name,async()=>await fingerprint(name,second)===first);
+      checks.push('Saving changed content refreshes the selected page in '+name);
+    }
+    commands.executeCommandById('fig-view:disconnect-office');
+    await until('built-in fallback on disconnect',builtIn);
+    assert.equal(vault.getAbstractFileByPath('FigureView Previews'),null);
+    checks.push('Fallback after disconnect and no FigureView Previews folder');
+  }
+
   async exercise(checks) {
     const { workspace, vault } = this.app;
     const note = vault.getAbstractFileByPath('Check.md');
     const leaf = workspace.getLeaf(false);
     await leaf.openFile(note,{ state:{mode:'preview'} });
-    const contents = () => leaf.view.containerEl.querySelectorAll('.fv-block');
+    // The hidden editor can retain stale widgets while reading view is active.
+    const contents = () => leaf.view.containerEl.querySelectorAll('.markdown-preview-view .fv-block');
     const find = name => Array.from(contents()).find(el => el.querySelector('.fv-title')?.textContent === name);
     const ready = el => el?.querySelector('img')?.naturalWidth > 0 && el.querySelector('.fv-status').textContent === 'Built-in preview';
     const has = async (el, word) => {
@@ -100,6 +145,42 @@ module.exports = class DesktopCheck extends Plugin {
     await until('continued tracking',async () => (await vault.read(note)).includes('file=Final flow.drawio'));
     assert.ok((await vault.read(unopened)).includes('file=Flow.drawio'));
     checks.push('Updated only viewed figure notes across repeated moves');
+    const field = async (button, value) => {
+      button.click();
+      const input = await until('edit field', () => document.querySelector('.fv-field'));
+      input.value = value;
+      input.form.requestSubmit();
+      return input;
+    };
+    await until('ready for caption', () => ready(find(drawing)));
+    const caption = '图 2 | 控制器 <em>纯文本</em>';
+    await field(find(drawing).querySelector('.fv-caption-edit'), caption);
+    await until('caption text', () => find(drawing)?.querySelector('.fv-caption')?.textContent === caption);
+    assert.equal(find(drawing).querySelector('.fv-caption em'), null);
+    assert.equal(find(slide).querySelector('.fv-caption'), null);
+    assert.ok((await vault.read(note)).includes('caption=图 2 %7C'));
+    checks.push('Saved a per-embed caption as plain text');
+    await field(find(drawing).querySelector('.fv-caption'), '');
+    await until('cleared caption', async () => !(await vault.read(note)).includes('caption=') &&
+      ready(find(drawing)) && !find(drawing).querySelector('.fv-caption'));
+    checks.push('Removed the caption without changing the figure');
+    const collision = await vault.createBinary('Taken.vsdx',await vault.readBinary(vault.getAbstractFileByPath(drawing)));
+    const blocked = await field(find(drawing).querySelector('.fv-title'), 'Taken');
+    await until('name collision', () => blocked.form.querySelector('[role="alert"]').textContent);
+    assert.equal(vault.getAbstractFileByPath('Taken.vsdx'),collision);
+    assert.ok(vault.getAbstractFileByPath(drawing));
+    blocked.form.querySelector('.fv-dismiss').click();
+    await until('dismissed rename', () => !blocked.isConnected);
+    checks.push('Rejected a name collision');
+    for (const [from, to] of [[drawing,'图稿 2.vsdx'],['图稿 2.vsdx',drawing]]) {
+      await until('before rename ' + from, () => ready(find(from)));
+      await field(find(from).querySelector('.fv-title'), to.slice(0,-5));
+      await until('renamed figure ' + to, async () => !!vault.getAbstractFileByPath(to) &&
+        (await vault.read(note)).includes('file='+to) && ready(find(to)));
+    }
+    checks.push('Renamed an original from its title and followed the embed in both directions');
+    assert.equal(vault.getAbstractFileByPath('FigureView Previews'),null);
+    checks.push('No preview directory created during normal use');
     const imageRoot='FigureView Previews';
     await vault.createFolder(imageRoot);
     const canvas=document.createElement('canvas');
