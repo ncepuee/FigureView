@@ -13,7 +13,7 @@ using System.Windows.Forms;
 using System.Xml;
 
 // Standalone, foreground companion. Never receive a pathname or a document from a note.
-internal static class PreviewHost
+internal static partial class PreviewHost
 {
     private static readonly byte[] Key = new byte[16];
     private static readonly List<Selection> Files = new List<Selection>();
@@ -70,11 +70,13 @@ internal static class PreviewHost
             if (zip.Entries.Count > 30000 ||
                 zip.GetEntry(slides ? "ppt/presentation.xml" : "visio/document.xml") == null ||
                 zip.GetEntry("[Content_Types].xml") == null) throw new InvalidDataException();
+            var members = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long total = 0;
             foreach (var entry in zip.Entries)
             {
                 string name = entry.FullName.ToLowerInvariant();
-                if (name.Contains("vbaproject") || name.Contains("activex/") || name.Contains("externallinks/") ||
+                if (!members.Add(name) || name.StartsWith("/") || name.Contains(":") ||
+                    name.Contains("vbaproject") || name.Contains("activex/") || name.Contains("externallinks/") ||
                     name.Contains("\\") || name.Contains("../") || entry.Length > 128L * 1024 * 1024 ||
                     (total += entry.Length) > 512L * 1024 * 1024) throw new InvalidDataException();
                 if (!name.EndsWith(".rels") && name != "[content_types].xml") continue;
@@ -86,8 +88,11 @@ internal static class PreviewHost
                     while (reader.Read())
                     {
                         if (reader.NodeType != XmlNodeType.Element) continue;
-                        string type = (reader.GetAttribute("ContentType") ?? "").ToLowerInvariant();
+                        string type = ((reader.GetAttribute("ContentType") ?? "") + " " +
+                            (reader.GetAttribute("Type") ?? "")).ToLowerInvariant();
+                        string target = Uri.UnescapeDataString(reader.GetAttribute("Target") ?? "").Trim();
                         if (type.Contains("macroenabled") || type.Contains("vba") || type.Contains("activex") ||
+                            target.Contains(":") || target.Contains("\\") || target.StartsWith("//") ||
                             String.Equals(reader.GetAttribute("TargetMode"), "External", StringComparison.OrdinalIgnoreCase))
                             throw new InvalidDataException();
                     }

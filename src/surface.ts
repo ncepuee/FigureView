@@ -1,7 +1,7 @@
 import { MarkdownRenderChild, Notice, TFile, setIcon } from 'obsidian';
 import { fileLimit, inspectFile, type OpenFigure } from './container';
 import { previewPath } from './session';
-import { labels } from './options';
+import { chinese, labels } from './options';
 import { formatOf, limit, selectPage, snippet, withinVault, type Figure } from './notation';
 import type FigureView from './desktop';
 
@@ -29,11 +29,12 @@ export class Surface extends MarkdownRenderChild {
   private generation = 0;
   private url?: string;
   private timer?: number;
+  private viewport?: IntersectionObserver;
   private dragging?: { id: number; x: number; y: number; dx: number; dy: number };
 
   constructor(element: HTMLElement, private readonly plugin: FigureView, state: Figure,
     private readonly note: string, private readonly size: Size, private readonly save?: SaveView,
-    private readonly saveCaption?: (caption: string) => Promise<void>) {
+    private readonly saveCaption?: (caption: string) => Promise<void>, subLabel?: string, append?: () => void) {
     super(element);
     this.app = plugin.app;
     this.ui = labels(plugin.settings);
@@ -46,11 +47,16 @@ export class Surface extends MarkdownRenderChild {
     }, 'fv-title');
     this.title.textContent = state.file.split('/').pop() ?? state.file;
     this.title.disabled = true;
+    const zh = chinese(plugin.settings);
+    const captionTitle = subLabel ? (zh ? '编辑子图题注' : 'Edit subfigure caption') : this.ui.caption;
     const editCaption = () => {
-      if (this.saveCaption) this.plugin.captionFigure(this.view.caption ?? '', this.saveCaption);
+      if (this.saveCaption) this.plugin.captionFigure(this.view.caption ?? '', this.saveCaption, subLabel ? 'sub' : undefined);
     };
+    if (append) {
+      this.button(head, 'image-plus', zh ? '添加子图' : 'Add subfigure', append).classList.add('fv-add-subfigure');
+    }
     if (this.saveCaption) {
-      this.button(head, 'captions', this.ui.caption, editCaption).classList.add('fv-caption-edit');
+      this.button(head, 'captions', captionTitle, editCaption).classList.add('fv-caption-edit');
     }
     this.button(head, 'refresh-cw', this.ui.refresh, () => {
       if (this.loaded && this.loaded.format !== 'drawio') {
@@ -88,12 +94,16 @@ export class Surface extends MarkdownRenderChild {
     this.scale = this.button(foot, '', this.ui.fit, () => this.reset());
     this.scale.classList.add('fv-percent');
     this.button(foot, 'plus', this.ui.plus, () => this.zoom(1.25));
-    if (this.view.caption) {
+    if (subLabel || this.view.caption) {
       const caption = this.saveCaption
-        ? this.button(this.root, '', this.ui.caption, editCaption, 'fv-caption')
+        ? this.button(this.root, '', captionTitle, editCaption, 'fv-caption')
         : this.root.createDiv('fv-caption');
-      caption.textContent = this.view.caption;
-      if (this.saveCaption) caption.setAttribute('aria-label', this.ui.caption + ' · ' + this.view.caption);
+      caption.textContent = subLabel ?? this.view.caption ?? '';
+      if (this.saveCaption) {
+        const detail = [subLabel, this.view.caption].filter(Boolean).join(' ');
+        caption.setAttribute('aria-label', captionTitle + ' · ' + detail);
+        if (subLabel && this.view.caption) caption.title = this.view.caption;
+      }
     }
     if (size === 'block') this.enableResize();
     this.apply();
@@ -199,7 +209,30 @@ export class Surface extends MarkdownRenderChild {
 
   onload() {
     this.plugin.surfaces.add(this);
-    void this.read();
+    this.scheduleRead();
+  }
+
+  // Obsidian can construct every widget in a background note at once. Let a
+  // visible widget settle before reserving an Office process for it.
+  private scheduleRead() {
+    if (!this.plugin.automatic || formatOf(this.view.file) === 'drawio') {
+      void this.read();
+      return;
+    }
+    this.viewport?.disconnect();
+    const Observer = this.root.ownerDocument.defaultView?.IntersectionObserver ?? IntersectionObserver;
+    const observer = this.viewport = new Observer(entries => {
+      if (this.viewport !== observer) return;
+      this.root.win.clearTimeout(this.timer);
+      if (!entries.at(-1)?.isIntersecting) return;
+      this.timer = this.root.win.setTimeout(() => {
+        if (this.viewport !== observer || !this.root.isConnected) return;
+        observer.disconnect();
+        this.viewport = undefined;
+        void this.read();
+      }, 100);
+    }, { rootMargin: '180px 0px' });
+    observer.observe(this.root);
   }
 
   get sourcePath() { return this.note; }
@@ -214,7 +247,14 @@ export class Surface extends MarkdownRenderChild {
     if (this.file && (!file || (file === this.file && priorPath))) this.view.file = this.file.path;
     this.generation++;
     this.root.win.clearTimeout(this.timer);
-    this.timer = this.root.win.setTimeout(() => { void this.read(); }, 320);
+    this.viewport?.disconnect();
+    this.viewport = undefined;
+    this.timer = this.root.win.setTimeout(() => {
+      // File saves and changing the renderer must refresh an already mounted
+      // page even when the window is temporarily occluded.
+      if (this.loaded && this.root.isConnected && this.root.getClientRects().length) void this.read();
+      else this.scheduleRead();
+    }, 320);
   }
 
   private clearUrl() {
@@ -224,6 +264,8 @@ export class Surface extends MarkdownRenderChild {
   }
 
   onunload() {
+    this.viewport?.disconnect();
+    this.viewport = undefined;
     this.plugin.surfaces.delete(this);
     if (!this.plugin.surfaces.size) this.plugin.renders.clear();
     this.generation++;
@@ -239,6 +281,8 @@ export class Surface extends MarkdownRenderChild {
   }
 
   private async read() {
+    this.viewport?.disconnect();
+    this.viewport = undefined;
     const ticket = ++this.generation;
     this.message(this.ui.opening);
     const file = this.file = this.plugin.lookup(this.view.file, this.note);
@@ -262,9 +306,24 @@ export class Surface extends MarkdownRenderChild {
     this.editButton.setAttribute('aria-label', edit);
     if (file.stat.size > fileLimit) { this.clearUrl(); this.message(this.ui.sizeLimit); return; }
     try {
+      const provider = format === 'drawio' ? undefined : this.plugin.automatic;
+      const path = file.path;
+      if (provider) {
+        try { await provider.check(file); }
+        catch {
+          if (ticket === this.generation) {
+            this.clearUrl();
+            this.message(chinese(this.plugin.settings) ? '已跳过。请确认文件已下载到本机，且在授权库内。' :
+              'Skipped this file. Check that it is downloaded and inside the authorized vault.');
+          }
+          return;
+        }
+        if (ticket !== this.generation || file.path !== path) return;
+      }
       const buffer = await this.app.vault.readBinary(file);
       if (ticket !== this.generation) return;
       const doc = this.loaded = inspectFile(format, Buffer.from(buffer));
+      provider?.sources.set(doc, file);
       const page = selectPage(doc.pages.map(p => p.label), this.view);
       doc.pages.forEach((p, i) => {
         this.pages.createEl('option', { text: format === 'pptx' ? (i + 1) + ' / ' + doc.pages.length : p.label });

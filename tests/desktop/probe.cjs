@@ -160,6 +160,20 @@ module.exports = class DesktopCheck extends Plugin {
     assert.equal(find(slide).querySelector('.fv-caption'), null);
     assert.ok((await vault.read(note)).includes('caption=图 2 %7C'));
     checks.push('Saved a per-embed caption as plain text');
+    find(drawing).querySelector('.fv-caption').click();
+    const single = await until('single caption editor', () => document.querySelector('.fv-field'));
+    for (const description of ['幅值。','相位。']) {
+      single.form.querySelector('.fv-insert-marker').click();
+      single.value += description;
+      single.dispatchEvent(new Event('input'));
+    }
+    const combined = caption + ' (a) 幅值。 (b) 相位。';
+    assert.equal(single.form.querySelector('.fv-caption-preview').textContent,combined);
+    single.form.requestSubmit();
+    await until('caption with both labels', () => !single.isConnected &&
+      find(drawing)?.querySelector('.fv-caption')?.textContent === combined);
+    assert.equal(leaf.view.containerEl.querySelector('.markdown-preview-view .fv-group'), null);
+    checks.push('Appended (a) and (b) within one caption without duplicating a drawing');
     await field(find(drawing).querySelector('.fv-caption'), '');
     await until('cleared caption', async () => !(await vault.read(note)).includes('caption=') &&
       ready(find(drawing)) && !find(drawing).querySelector('.fv-caption'));
@@ -179,6 +193,64 @@ module.exports = class DesktopCheck extends Plugin {
         (await vault.read(note)).includes('file='+to) && ready(find(to)));
     }
     checks.push('Renamed an original from its title and followed the embed in both directions');
+    const original = await vault.read(note);
+    const total = '图 4 频率响应';
+    const groupedNote = await vault.create('Subfigures.md', [
+      '~~~fig-view', 'file=' + drawing + '|height=170|caption=' + total, '~~~', ''
+    ].join('\n'));
+    await leaf.openFile(groupedNote,{ state:{mode:'preview'} });
+    const group = () => leaf.view.containerEl.querySelector('.markdown-preview-view .fv-group');
+    const groupTitle = () => group()?.querySelector('.fv-group-caption');
+    const captions = selector => Array.from(group()?.querySelectorAll(selector) ?? [], el => el.textContent.trim());
+    await until('initial caption before grouping', () => ready(find(drawing)) &&
+      find(drawing).querySelector('.fv-caption')?.textContent === total);
+    find(drawing).querySelector('.fv-add-subfigure').click();
+    const secondFile = await until('choose second file', () => document.querySelector('input.fv-path:not(.fv-field)'));
+    secondFile.value = slide;
+    secondFile.form.requestSubmit();
+    await until('two grouped previews', () => !secondFile.isConnected && groupTitle()?.textContent === total + '。' &&
+      ready(find(drawing)) && ready(find(slide)));
+    assert.deepEqual(captions('.fv-caption'), ['(a)', '(b)']);
+    const groupLines = async () => (await vault.read(groupedNote)).split(/\r?\n/);
+    const initialLines = await groupLines();
+    assert.equal(initialLines.filter(row => row === 'group-caption=' + total).length, 1);
+    assert.ok(initialLines.includes('file=' + drawing + '|height=170'));
+    checks.push('Added a second file and promoted the original caption to the group');
+
+    for (const [name, value, label] of [[drawing, '幅值', '(a) 幅值。'], [slide, '相位', '(b) 相位。']]) {
+      const input = await field(find(name).querySelector('.fv-caption'), value);
+      await until('subcaption ' + value, () => !input.isConnected && captions('.fv-sub-caption').includes(label));
+    }
+    assert.deepEqual(captions('.fv-caption'), ['(a)', '(b)']);
+    assert.deepEqual(captions('.fv-sub-caption'), ['(a) 幅值。', '(b) 相位。']);
+    assert.equal(groupTitle().textContent, total + '。');
+    assert.equal(group().querySelector('.fv-caption-text').textContent, total + '。 (a) 幅值。 (b) 相位。');
+    assert.ok(group().querySelector('.fv-group-grid').compareDocumentPosition(groupTitle()) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const subLines = (await groupLines()).filter(row => row.startsWith('file='));
+    assert.equal(subLines.length, 2);
+    assert.ok(subLines[0].split('|').includes('caption=幅值'));
+    assert.ok(subLines[1].split('|').includes('caption=相位'));
+    checks.push('Rendered labels and punctuation separately from the stored subcaptions');
+
+    const revisedTotal = '图 5 开环响应';
+    const totalInput = await field(groupTitle(), revisedTotal);
+    await until('updated group caption', () => !totalInput.isConnected && groupTitle()?.textContent === revisedTotal + '。');
+    const detail = group().querySelectorAll('.fv-sub-caption')[1];
+    detail.click();
+    const subInput = await until('edit subcaption from footer', () => document.querySelector('.fv-field'));
+    assert.equal(subInput.value, '相位');
+    subInput.value = '相角';
+    subInput.form.requestSubmit();
+    await until('updated second subcaption', () => !subInput.isConnected && captions('.fv-sub-caption')[1] === '(b) 相角。');
+    assert.equal(groupTitle().textContent, revisedTotal + '。');
+    assert.equal(group().querySelector('.fv-caption-text').textContent, revisedTotal + '。 (a) 幅值。 (b) 相角。');
+    assert.deepEqual(captions('.fv-caption'), ['(a)', '(b)']);
+    assert.deepEqual(captions('.fv-sub-caption'), ['(a) 幅值。', '(b) 相角。']);
+    const revisedLines = await groupLines();
+    assert.deepEqual(revisedLines.filter(row => row.startsWith('group-caption=')), ['group-caption=' + revisedTotal]);
+    assert.deepEqual(revisedLines.filter(row => row.startsWith('file=')), [subLines[0], subLines[1].replace('caption=相位', 'caption=相角')]);
+    assert.equal(await vault.read(note), original);
+    checks.push('Edited the group caption and one footer subcaption independently');
     assert.equal(vault.getAbstractFileByPath('FigureView Previews'),null);
     checks.push('No preview directory created during normal use');
     const imageRoot='FigureView Previews';

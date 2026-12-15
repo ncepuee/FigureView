@@ -6,8 +6,10 @@ import { shell } from 'electron';
 import { editorPath, renameTarget } from './fileSafety';
 import { BlockDialog, PathDialog, FieldDialog } from './dialogs';
 import { OfficeMemory } from './memory';
+import type { OpenFigure } from './container';
+import { GroupSurface } from './group';
 import { ReferenceIndex } from './references';
-import { captionLimit, editCaption, followMove, formatOf, formats, language, parseFigure, replaceFigure, snippet, withinVault, type Figure } from './notation';
+import { appendSubfigure, captionLimit, editCaption, editGroup, followMove, formatOf, formats, hasMultipleFiles, language, parseFigure, parseGroup, replaceFigure, snippet, withinVault, type Figure } from './notation';
 import { chinese, labels } from './options';
 import { preferences, type Preferences } from './preferences';
 import { RenderSession, checkImage, maxImage, previewPath, previewRoot } from './session';
@@ -60,13 +62,16 @@ class OptionsTab extends PluginSettingTab {
     const zh = chinese(this.owner.settings);
     const items: SettingDefinitionControl<keyof Preferences>[] = [{
       name: zh ? '界面语言' : 'Language',
+      ...(this.owner.automatic ? { desc: zh ?
+        '本机 Office 自动预览已配置。打开可信图纸时按需调用，使用命令面板可暂停或恢复。' :
+        'Automatic Office previews are configured for this vault. Pause or resume them in the command palette.' } : {}),
       control: { type: 'dropdown', key: 'locale', defaultValue: 'auto',
         options: { auto: zh ? '跟随系统' : 'Automatic', en: 'English', zh: '简体中文' } }
     }];
     const flag = (key: Exclude<keyof Preferences, 'locale'>, name: string, desc: string) => {
       items.push({ name, desc, control: { type: 'toggle', key, defaultValue: true } });
     };
-    flag('usePageImages', zh ? '兼容已有 Office 页图' : 'Read existing Office page images',
+    if (!this.owner.automatic) flag('usePageImages', zh ? '兼容已有 Office 页图' : 'Read existing Office page images',
       zh ? '只读取库内已有页图。使用命令“连接 Office 预览”开启独立的内存会话，连接期间忽略此项。' :
         'Read existing vault images. The Connect Office previews command starts a separate memory session and ignores this setting.');
     flag('follow', zh ? '跟踪已预览笔记中的附件路径' : 'Track paths in viewed notes',
@@ -118,13 +123,21 @@ export default class FigureView extends Plugin {
   private memory?: OfficeMemory;
   private pairing?: OfficeMemory;
   private activeDialog?: FieldDialog;
-  get inMemory() { return !!this.memory; }
+  // The community entry point never creates an automatic renderer.
+  automatic?: {
+    check(file: TFile): Promise<void>;
+    sources: WeakMap<OpenFigure, TFile>;
+    get(file: OpenFigure, page: number): Promise<Buffer>;
+    dispose(): void;
+  };
+  get inMemory() { return !!this.memory || !!this.automatic; }
   get usesOffice() { return this.inMemory || this.settings.usePageImages; }
 
   async onload() {
     this.running = true;
     this.settings = preferences(await this.loadData());
     this.renders = new RenderSession(async (file, page) => {
+      if (this.automatic) return this.automatic.get(file, page);
       if (this.memory) return this.memory.get(file, page);
       if (!this.settings.usePageImages) throw new Error('Image reading disabled.');
       const image = this.app.vault.getAbstractFileByPath(previewPath(file, page));
@@ -134,7 +147,7 @@ export default class FigureView extends Plugin {
       return bytes;
     });
     const ui = labels(this.settings);
-    if (process.platform === 'win32') {
+    if (process.platform === 'win32' && !this.automatic) {
       const zh = chinese(this.settings);
       this.addCommand({ id: 'connect-office', name: zh ? '连接 Office 预览' : 'Connect Office previews',
         callback: () => this.connectOffice() });
@@ -175,7 +188,7 @@ export default class FigureView extends Plugin {
       const origin = this.app.vault.getAbstractFileByPath(context.sourcePath);
       const originalLine = context.getSectionInfo(container)?.lineStart;
       if (origin instanceof TFile && origin.extension === 'md' && this.settings.follow) this.references.observe(origin);
-      const write = async (replacement: Figure | string) => {
+      const commit = async (transform: (text: string, at?: number) => string, notify = false) => {
         const note = this.app.vault.getAbstractFileByPath(context.sourcePath);
         if (!this.running || !container.isConnected || note !== origin || !(note instanceof TFile) || note.extension !== 'md') throw new Error('Note unavailable.');
         const at = context.getSectionInfo(container)?.lineStart;
@@ -184,17 +197,30 @@ export default class FigureView extends Plugin {
         await this.app.vault.process(note, text => {
           if (!this.running || !container.isConnected || this.app.vault.getAbstractFileByPath(context.sourcePath) !== note ||
               context.getSectionInfo(container)?.lineStart !== at) throw new Error('Block moved.');
-          const next = typeof replacement === 'string'
-            ? editCaption(text, at, source, replacement) : replaceFigure(text, at, source, replacement);
+          const next = transform(text, at);
           done = next !== text;
           return next;
         });
-        if (!done && typeof replacement === 'string') throw new Error('Note changed.');
-        if (!done) new Notice(ui.changed);
-        else if (typeof replacement !== 'string') new Notice(ui.saved);
+        if (!done) throw new Error('Note changed.');
+        if (notify) new Notice(ui.saved);
       };
-      if (state.file) {
-        context.addChild(new Surface(container, this, state, context.sourcePath, 'block', write, write));
+      const write = (view: Figure) => commit((text, at) => replaceFigure(text, at, source, view), true);
+      const append = () => this.choose(file => {
+        const extra = parseFigure('file=' + file.path);
+        void commit((text, at) => appendSubfigure(text, at, source, extra)).catch(() => new Notice(ui.changed));
+      });
+      const group = parseGroup(source);
+      if (group) {
+        context.addChild(new GroupSurface(container, this, group, context.sourcePath,
+          change => commit((text, at) => editGroup(text, at, source, change), 'view' in change),
+          group.figures.length < 26 ? append : undefined));
+      } else if (hasMultipleFiles(source)) {
+        container.createEl('p', { text: chinese(this.settings)
+          ? '组图格式有误。请每行写一个文件及其参数，最多 26 幅，总题注单独一行。'
+          : 'Use one file and its settings per line, up to 26 figures. Keep the group caption on its own line.' });
+      } else if (state.file) {
+        context.addChild(new Surface(container, this, state, context.sourcePath, 'block', write,
+          caption => commit((text, at) => editCaption(text, at, source, caption)), undefined, append));
       } else {
         const button = container.createEl('button', { text: ui.choose, cls: 'fv-choose' });
         button.onclick = () => this.choose(file => {
@@ -253,6 +279,7 @@ export default class FigureView extends Plugin {
     this.running = false;
     this.activeDialog?.close();
     this.pairing?.dispose();
+    this.automatic?.dispose();
     this.memory?.dispose();
     this.pairing = this.memory = undefined;
     this.references = new ReferenceIndex();
@@ -372,12 +399,17 @@ export default class FigureView extends Plugin {
     });
   }
 
-  captionFigure(current: string, save: (caption: string) => Promise<void>) {
+  captionFigure(current: string, save: (caption: string) => Promise<void>, kind?: 'group' | 'sub') {
     const zh = chinese(this.settings), ui = labels(this.settings);
+    const title = kind === 'group' ? (zh ? '编辑总题注' : 'Edit group caption') :
+      kind === 'sub' ? (zh ? '编辑子图说明' : 'Edit subfigure caption') : ui.caption;
     this.showField({
-      title: ui.caption, initial: current, confirm: zh ? '保存' : 'Save', cancel: ui.cancel,
-      hint: zh ? '只修改此处的题注。单行最多 300 字，留空可删除。' :
-        'Only this embed changes. Use up to 300 characters on one line. Leave blank to remove.',
+      title, initial: current, confirm: zh ? '保存' : 'Save', cancel: ui.cancel,
+      markers: kind ? undefined : zh ? '插入子图标号' : 'Insert panel label',
+      hint: kind === 'sub' ? (zh ? '只填说明，如「幅值响应」。标号自动添加。' : 'Enter the description only. The letter is added automatically.') :
+        kind === 'group' ? (zh ? '填写图号和总题名。各子图说明会自动接在后面。' : 'Enter the figure number and title. Panel descriptions follow automatically.') :
+          (zh ? '原图已有子图时，在总题注后插入 (a)、(b) 和说明。限 300 字，留空删除。' :
+            'For panels in one image, add (a), (b) and their descriptions after the title. Up to 300 characters. Leave blank to remove.'),
       failure: ui.changed,
       save: async value => {
         const text = value.trim();
@@ -400,7 +432,7 @@ export default class FigureView extends Plugin {
     this.showField({
       title: ui.rename, initial: file.basename, confirm: zh ? '重命名原件' : 'Rename original', cancel: ui.cancel,
       hint: before + ' · ' + (zh ? '将重命名库内原件，保持目录和扩展名。' : 'Rename the original in place and keep its extension. ') +
-        scope + (this.inMemory ? (zh ? '请在辅助工具中重新选择改名后的文件。' : ' Select the renamed file again in the helper.') : ''),
+        scope + (this.memory ? (zh ? '请在辅助工具中重新选择改名后的文件。' : ' Select the renamed file again in the helper.') : ''),
       failure: zh ? '无法重命名，请检查文件是否被占用或已移动。' : 'Could not rename. The file may be open or moved.',
       save: async name => {
         if (!this.running || file.path !== before || vault.getAbstractFileByPath(before) !== file) throw new Error('Moved.');

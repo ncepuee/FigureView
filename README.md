@@ -77,6 +77,23 @@ file=Figures/Power system.vsdx|page=Control loop|height=500|caption=Figure 2. Vo
 - **Rename the file · 1.1.0** — Click the filename above the preview. Confirming changes the actual vault filename and keeps the extension. By default, FigureView updates exact paths only in notes that displayed figures during this session. Check other notes manually. Turn off **Track paths in viewed notes** to disable this behavior.
 - **Edit a caption · 1.1.0** — Choose **Edit caption** or click an existing caption. Saving changes only this block in the note. Two embeds of the same page can have different captions.
 
+### Panels in a single image
+
+When the drawing already contains panel labels, click **Edit caption** and enter the figure number and title. Use **Insert panel label** for each description. Review the full caption before saving.
+
+> Fig. 6. Frequency response. (a) Magnitude. (b) Phase.
+
+### Separate panels with a shared caption
+
+Click **Add subfigure** on the first figure and enter the second file's vault path. The original caption becomes the group title. Click **(a)** or **(b)** to enter descriptions without letters. The complete caption appears below the group. Click any part to edit it. You supply the figure number.
+
+```fig-view
+file=Figures/Response.vsdx|page-index=1|caption=Magnitude
+file=Figures/Response.vsdx|page-index=2|caption=Phase
+group-caption=Fig. 6. Frequency response
+columns=2
+```
+
 ## Block options
 
 Separate fields with a pipe or line break. An empty `fig-view` block offers a path field.
