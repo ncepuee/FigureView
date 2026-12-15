@@ -33,7 +33,7 @@
 单图和组图均可使用题注。子图标号、总题注和多列排列参见[组合图与题注](Block-Reference.md#组合图与题注)。
 
 ```fig-view
-file=Figures/反馈回路.vsdx|height=420|caption=图 1 电压反馈回路
+file=Figures/公园导览.vsdx|page=北门|height=420|caption=图 2　北门集合点
 ```
 
 - 点击嵌入框顶部的题注按钮或已有题注，输入单行纯文本，最多 300 字。清空后保存可删除题注。独立页签没有对应笔记位置，不显示编辑题注入口。

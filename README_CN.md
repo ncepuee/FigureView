@@ -25,7 +25,7 @@
 
 一份可编辑的图纸可以嵌入多篇笔记，每处展示不同的页面和视图。Windows、macOS 和 Linux 都能离线使用内置预览，无需安装 Office，也不会生成预览文件。
 
-![在 Obsidian 中并排展示两幅 draw.io 子图与组合题注](assets/figureview-1.1.0.png)
+![Obsidian 中的 FigureView 并排展示公园步行路线和上午行程，两幅 draw.io 图共用一条题注](assets/park-walk.png)
 
 | 原件 | 页面选择 | 点击铅笔后 |
 | --- | --- | --- |
@@ -59,16 +59,16 @@
 
 把文件放进笔记库。在笔记中运行「Figure View → 插入图纸或幻灯片」，输入库内完整路径。也可以在文件列表中右键附件，选择「显示代码块」，按 Ctrl+C 或 ⌘C 复制后粘贴。移开光标或切到阅读视图即可预览。
 
-将路径改成自己的文件，展示组会报告第 3 页。
+要展示公园出游计划的第 3 张幻灯片，请将示例路径替换为你的演示文稿在库中的路径。
 
 ```fig-view
-file=Figures/组会报告.pptx|page-index=3|height=420
+file=Figures/公园出游.pptx|page-index=3|height=420
 ```
 
-按页名选中 Visio 图纸，并为这次嵌入添加题注。
+要标出公园北门的集合点，可以按页名选中 Visio 导览图中的「北门」页，再为这次嵌入添加题注。
 
 ```fig-view
-file=Figures/电力系统.vsdx|page=控制回路|height=500|caption=图 2 电压控制回路
+file=Figures/公园导览.vsdx|page=北门|height=500|caption=图 2　北门集合点
 ```
 
 - **浏览**　用下拉框或左右按钮翻页。在文件列表中单击附件，可打开独立标签页。
@@ -82,18 +82,22 @@ file=Figures/电力系统.vsdx|page=控制回路|height=500|caption=图 2 电压
 
 如果标号已经画在 Visio 或 PPT 里，点击 **编辑题注**，填写图号和题名。点击 **插入子图标号**，输入第一项说明，再点击一次输入第二项。保存前能预览整段文字。
 
-> 图 6　频率响应。 (a) 幅值。 (b) 相位。
+> 图 3　野餐地点。 (a) 池塘边。 (b) 草坪上。
 
 ### 多张图共用一个图号
 
-在第一幅图上点击 **添加子图**，输入第二个文件的库内相对路径。原题注会成为总题注。点击图下的 **(a)** 或 **(b)** 填写说明，标号由插件添加。整段题注显示在组图最下方，点击任一段可单独编辑。图号由你填写。
+要试用上图的布局，请在笔记库的 `Figures` 文件夹中准备两份 draw.io 文件，分别命名为 `Route.drawio` 和 `Schedule.drawio`。先嵌入路线图，填入题注 `Fig. 1. A walk in the park`，再点击 **添加子图**，输入 `Figures/Schedule.drawio`。
+
+原题注会成为总题注。点击 **(a)** 和 **(b)**，分别填入 `Walking route` 和 `Morning schedule`，无需手写标号。也可以直接将下方代码块粘贴到笔记中。示例沿用截图中的英文，点击组图下方的任一段题注即可改成中文。
 
 ```fig-view
-file=Figures/频率响应.vsdx|page-index=1|caption=幅值
-file=Figures/频率响应.vsdx|page-index=2|caption=相位
-group-caption=图 6　频率响应
+file=Figures/Route.drawio|page-index=1|caption=Walking route
+file=Figures/Schedule.drawio|page-index=1|caption=Morning schedule
+group-caption=Fig. 1. A walk in the park
 columns=2
 ```
+
+> Fig. 1. A walk in the park. (a) Walking route. (b) Morning schedule.
 
 ## 代码块参数
 
@@ -101,14 +105,14 @@ columns=2
 
 | 参数 | 示例 | 含义 |
 | --- | --- | --- |
-| `file` | `Figures/主接线.vsdx` | 从库根目录开始的完整相对路径，便于跟踪移动和改名 |
+| `file` | `Figures/公园导览.vsdx` | 从库根目录开始的完整相对路径，便于跟踪移动和改名 |
 | `page-index` | `2` | 从 1 开始的页码 |
-| `page` | `总览` | 页名，精确匹配时优先于页码 |
-| `caption` | `图 2 电压控制回路` | 每处嵌入可单独保存一行题注，最多 300 个字符。手写时用 `%7C` 表示竖线，`%25` 表示百分号 |
+| `page` | `北门` | 页名，精确匹配时优先于页码 |
+| `caption` | `图 2　北门集合点` | 每处嵌入可单独保存一行题注，最多 300 个字符。手写时用 `%7C` 表示竖线，`%25` 表示百分号 |
 | `height` | `420` | 嵌入区高度，范围为 150 至 1800 像素 |
 | `zoom` 和 `offset` | `125` 和 `10,-20` | 缩放百分比，以及水平和垂直偏移像素 |
 | `render` | `builtin` | `auto` 优先使用可用的 Office 预览。`builtin` 始终使用内置绘制。启用 Office 预览后，`native` 会在回退时显示提示 |
-| `group-caption` | `图 6　频率响应` | 组图总题注。每幅图的 `caption` 用作子图说明，自动添加的标号和句末标点仅用于显示。 |
+| `group-caption` | `图 1　公园散步` | 组图总题注。每幅图的 `caption` 用作子图说明，自动添加的标号和句末标点仅用于显示。 |
 | `columns` | `2` | 每组 2 至 26 幅图，可设 1 至 4 列，默认两列。窗口变窄时自动换行。 |
 
 ## 隐私与兼容性
