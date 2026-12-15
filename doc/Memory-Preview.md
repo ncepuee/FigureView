@@ -1,11 +1,11 @@
-# Office 原生内存预览 · 1.1.0 候选版
+# Office 原生内存预览 · 1.1.0
 
 [中文使用手册](README.md) · [English](../README.md) · [助手源码](../office/memory/) · [插件连接代码](../src/memory.ts)
 
 ## 在 Windows 开始使用
 
 1. 已运行旧版 `FigureView-Export.ps1` 时，先在对应窗口按 Ctrl+C。旧脚本会持续写图，插件无法替你停止它。已有页图会保留，确认不再需要后再单独清理。
-2. 在独立测试库安装 `fig-view` 插件。预览助手只需要在笔记库外构建一次。使用 64 位 Windows、.NET Framework 4.8 和对应的本机 Office 桌面应用。在仓库根目录运行下面的 PowerShell 命令，遵守本机的脚本和应用执行策略。
+2. [安装 1.1.0](Installation.md) 后，将 [1.1.0 源码](https://github.com/ncepuee/FigureView/tree/1.1.0) 放在笔记库之外。社区安装文件和手动 ZIP 都不含助手，请单独构建。使用 64 位 Windows、.NET Framework 4.8 和对应的本机 Office 桌面应用。在仓库根目录运行下面的 PowerShell 命令，遵守本机的脚本和应用执行策略。
 
 ```powershell
 .\office\Build-Memory.ps1
@@ -29,6 +29,8 @@
 内存模式不需要创建 `FigureView Previews` 文件夹，不会保存预览 PNG、EMF 或源文件副本。不同电脑之间不会同步内存中的图。希望彻底跳过旧图时，关闭「兼容已有 Office 页图」。插件文件、设置、独立工具和源文档本身仍存放在磁盘上。编辑题注、固定视图和重命名是用户明确执行的写入操作。Office、操作系统和同步软件自身的临时数据由各自管理。
 
 ## 题注和文件名
+
+单图和组图均可使用题注。子图标号、总题注和多列排列参见[组合图与题注](Block-Reference.md#组合图与题注)。
 
 ```fig-view
 file=Figures/反馈回路.vsdx|height=420|caption=图 1 电压反馈回路

@@ -60,9 +60,21 @@ for (const folder of ['.', 'doc', 'assets']) {
     }
   }
 }
+const repo = 'https://github.com/ncepuee/FigureView';
 for (const page of ['README.md', 'README_CN.md']) {
-  for (const file of files) assert.ok(text(page).includes('/releases/download/' + version + '/' + file), page + ' ' + file);
-  assert.ok(text(page).includes('Agent_used%40' + version), page + ' agent badge');
-  assert.ok(text(page).includes('/releases/tag/' + version), page + ' tag link');
+  // A planned URL in a code sample is not an installation link.
+  const readme = text(page).replace(/^```[^\n]*\n[\s\S]*?^```\s*$/gm, '');
+  const links = Array.from(readme.matchAll(/(?:\]\(|href=")(https:\/\/[^"\s)]+)/g), match => match[1]);
+  for (const file of files) {
+    assert.ok(links.includes(repo + '/releases/download/' + version + '/' + file), page + ' missing download for ' + file);
+  }
+  assert.ok(links.includes(repo + '/releases/tag/' + version), page + ' release link');
+  assert.ok(readme.includes('src="https://img.shields.io/badge/Release-v' + version + '-'), page + ' release badge');
+  assert.ok(readme.includes('Agent used@' + version + '"') && readme.includes('Agent_used%40' + version + '-'), page + ' agent badge');
+  assert.ok(readme.includes('https://img.shields.io/github/stars/ncepuee/FigureView?'), page + ' stars badge');
+  for (const link of links.filter(link => link.startsWith(repo + '/releases/download/'))) {
+    assert.ok(link.startsWith(repo + '/releases/download/' + version + '/'), page + ' stale download link');
+  }
 }
+assert.ok(text('CHANGELOG.md').includes(repo + '/releases/tag/' + version + ')'), 'Missing release in changelog');
 console.log(`Verified ${id} ${version}, manifest, release assets, ZIP content, checksums and documentation links.`);

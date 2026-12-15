@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.1.0 · Local candidate, unreleased
+## [1.1.0](https://github.com/ncepuee/FigureView/releases/tag/1.1.0) · 2026-12-15
 
-[1.0.2](https://github.com/ncepuee/FigureView/releases/tag/1.0.2) remains the current public release.
+The [community plugin](https://community.obsidian.md/plugins/fig-view) uses the same three installation files on Windows, macOS and Linux. The optional Office helper is built separately from the [1.1.0 source](https://github.com/ncepuee/FigureView/tree/1.1.0) on Windows.
 
 - Preview selected Visio drawings and PowerPoint slides on demand with the optional [Windows memory helper](doc/Memory-Preview.md). Start it manually, select trusted files, then use **Connect Office previews** with the session code. End the session with **Disconnect Office previews**.
 - Use a local, current-user Windows named pipe and a 64 MiB in-memory page image cache. No preview PNGs or document copies are saved by this workflow. Office and Windows can still create their own temporary data. Each Office app is detected independently, with built-in rendering available as a fallback.
